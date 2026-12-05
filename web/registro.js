@@ -55,6 +55,8 @@
     if (RG.rei) L = L.filter(isRei); if (RG.est === 'done') L = L.filter((r) => cMot(r)); else if (RG.est !== 'all') L = L.filter((r) => estOf(r) === RG.est);
     if (RG.sg) L = L.filter((r) => !cMot(r) && sugerir(r)); return L;
   }
+  /* duración: «37 seg» si dura menos de un minuto, «30 min» si son minutos exactos y «30:50» (min:seg) si además trae segundos */
+  const durTxt = (min) => { if (min == null || isNaN(min)) return ''; const t = Math.round(min * 60), m = Math.floor(t / 60), sg = t % 60; return m === 0 ? sg + ' seg' : sg === 0 ? m + ' min' : m + ':' + String(sg).padStart(2, '0'); };
   const durOk = (v, r) => { const m = r.min; if (v === 'nd') return m == null; if (m == null) return false; const p = v.split('-'); return m >= +p[0] && (p[1] === '' || m < +p[1]); };
   function reiSet() { const m = new Map(); regFil(['est']).forEach((r) => { const o = m.get(r.cli) || { cli: r.cli, cn: r.cn, ecm: new Set(), dias: new Set(), P: 0, F: 0, M: 0, rows: [] }; o.ecm.add(r.ecm); o.dias.add(r.d); o[r.c]++; o.rows.push(r); m.set(r.cli, o); }); m.forEach((o) => (o.n = o.dias.size)); REIC = m; }
   const isRei = (r) => { const o = REIC.get(r.cli); return !!o && o.n >= RG.rmin; };
@@ -180,7 +182,7 @@
   const o = (k, l, v) => `<label>${l}<select data-rg="${k}">${v.map(([a, b]) => `<option value="${esc(a)}" ${String(RG[k]) === String(a) ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>`;
   function fila(r, tp) {
     const m = cMot(r), sg = !m && sugerir(r), d = !!DIRTY[r.id], d0 = D_(), I = ECMI()[r.ecm] || [], tel = waNum(I[1]), est = estOf(r), nev = d0.EV.get(r.id) || 0, u = UB[r.cli];
-    return `<tr data-id="${esc(r.id)}" class="${d ? 'dirty' : ''}"><td><input type="checkbox" data-sel aria-label="Seleccionar ${esc(r.cn)} del ${r.d}" ${SEL.has(r.id) ? 'checked' : ''}></td><td>${r.d}${tp === 'vis' ? `<small>${r.min == null ? '—' : r.min.toFixed(1) + ' min'}</small>` : ''}</td>
+    return `<tr data-id="${esc(r.id)}" class="${d ? 'dirty' : ''}"><td><input type="checkbox" data-sel aria-label="Seleccionar ${esc(r.cn)} del ${r.d}" ${SEL.has(r.id) ? 'checked' : ''}></td><td>${r.d}${tp === 'vis' ? `<small>${r.min == null ? '—' : durTxt(r.min)}</small>` : ''}</td>
       <td><button type="button" class="qf" data-fecm="${esc(r.ecm)}" title="Ver solo este ECM · Supervisor: ${esc(r.sup)}">${esc(r.ecm)}</button>${tel ? `<button type="button" class="wa" data-wa1="${esc(r.id)}" title="Escribir por WhatsApp a ${esc(I[0] || r.ecm)} sobre este PDV">💬</button>` : ''}${I[0] ? `<small title="${esc(I[0])}">${esc(I[0])}</small>` : ''}</td>
       <td><button type="button" class="qf" data-fcli="${esc(r.cli)}" title="Ver solo este cliente">${esc(r.cn)}</button>${u ? ` <a href="https://www.google.com/maps?q=${u.lat},${u.lng}" target="_blank" rel="noopener noreferrer" title="Ver ubicación">📍</a>` : ''}${esGeo(m) ? ` <button type="button" class="ubm" data-ub="${esc(r.cli)}">${u ? '✎ Editar coordenadas' : '📍 Agregar coordenadas'}</button>` : ''}<small>${esc(r.cli)}</small>${reiB(r)}</td>
       <td><span class="pill ${r.c}">${CATLX[tp][r.c]}</span></td>
@@ -213,9 +215,9 @@
   /* descarga en Excel lo que está filtrado (todas las páginas, no solo la visible) */
   function exportarXls() {
     const tp = RG.tipo, d = D_(), L = regFil().sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.ecm.localeCompare(b.ecm))); if (!L.length) return toast('No hay registros con estos filtros.');
-    const I = ECMI(), head = ['Fecha', ...(tp === 'vis' ? ['Duración (min)'] : []), tp === 'vis' ? 'BDR' : 'ECM', 'Nombre ECM', 'Supervisor', 'Código cliente', 'Cliente', 'Categoría', 'Estado', ...(tp === 'vis' ? ['Justificación escrita'] : ['Tarea', 'Pilar', 'Justificación de la tarea']), 'Motivo', 'Responsable', 'Observación', 'Evidencias (fotos)', 'Enlaces de Involves', 'Gestión (WhatsApp)', 'Reincidente'];
+    const I = ECMI(), head = ['Fecha', ...(tp === 'vis' ? ['Duración (min:seg)'] : []), tp === 'vis' ? 'BDR' : 'ECM', 'Nombre ECM', 'Supervisor', 'Código cliente', 'Cliente', 'Categoría', 'Estado', ...(tp === 'vis' ? ['Justificación escrita'] : ['Tarea', 'Pilar', 'Justificación de la tarea']), 'Motivo', 'Responsable', 'Observación', 'Evidencias (fotos)', 'Enlaces de Involves', 'Gestión (WhatsApp)', 'Reincidente'];
     const rows = L.map((r) => { const m = cMot(r), e = ESTL[estOf(r)];
-      return [r.d, ...(tp === 'vis' ? [r.min == null ? '' : +r.min.toFixed(1)] : []), r.ecm, (I[r.ecm] || [])[0] || '', r.sup || '', r.cli, r.cn, CATLX[tp][r.c] || r.c, e,
+      return [r.d, ...(tp === 'vis' ? [durTxt(r.min)] : []), r.ecm, (I[r.ecm] || [])[0] || '', r.sup || '', r.cli, r.cn, CATLX[tp][r.c] || r.c, e,
         ...(tp === 'vis' ? [r.jus === 'SIN JUSTIFICACIÓN' ? (r.jtxt || '') : r.jus + (r.jtxt ? ' · ' + r.jtxt : '')] : [r.task || '', r.pil || '', r.jus && r.jus !== 'SIN JUSTIFICACIÓN' ? r.jus : '']),
         m || '', respRow(r) || '', cObs(r) || '', d.EV.get(r.id) || 0, d.LK.has(r.id) ? 'Sí' : 'No', d.GE.get(r.id) || '', isRei(r) ? 'Sí' : 'No']; });
     const ws = XLSX.utils.aoa_to_sheet([head, ...rows]), wb = XLSX.utils.book_new(); ws['!cols'] = head.map((h) => ({ wch: /Tarea|Justificación|Observación|Cliente/.test(h) ? 40 : 16 })); ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };

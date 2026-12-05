@@ -7,5 +7,5 @@ const srv = http.createServer((req, res) => { const f = path.join(WEB, req.url.s
   await p.goto('http://localhost:8801/#registro'); await p.waitForSelector('[data-act="xls"]');
   for (const est of ['pend', 'all']) { await p.selectOption('[data-f="est"], select[data-rg="est"], .fbar select >> nth=0', est).catch(() => {}); await p.waitForTimeout(400);
     const txt = await p.$eval('[data-act="xls"]', (e) => e.innerText); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-act="xls"]')]); const f = path.join(os.tmpdir(), dl.suggestedFilename()); await dl.saveAs(f);
-    const ws = XLSX.readFile(f).Sheets.Visitas, j = XLSX.utils.sheet_to_json(ws, { header: 1 }); console.log(est, '→ botón:', txt, '| archivo:', dl.suggestedFilename(), '| filas:', j.length - 1, '| columnas:', j[0].join(', ')); }
+    const ws = XLSX.readFile(f).Sheets.Visitas, j = XLSX.utils.sheet_to_json(ws, { header: 1 }); console.log('duraciones:', j.slice(1, 7).map((r) => r[1]).join(' | ')); console.log(est, '→ botón:', txt, '| archivo:', dl.suggestedFilename(), '| filas:', j.length - 1, '| columnas:', j[0].join(', ')); }
   console.log('errores:', errs.length, errs.slice(0, 2)); await b.close(); srv.close(); })();
