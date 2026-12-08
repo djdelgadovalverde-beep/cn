@@ -71,6 +71,7 @@
   }
   const weekStart = (iso, wsd) => { const d = new Date(iso + 'T00:00:00Z'), o = (d.getUTCDay() - wsd + 7) % 7; d.setUTCDate(d.getUTCDate() - o); return d.toISOString().slice(0, 10); };
   const RPC = {
+    ecm_propagar_uno: () => ({ visitas: 0, tareas: 0, share: 0, ganancias: 0, justificaciones: 0, evidencias: 0 }),
     estado_datos_ligero: () => ({ vis: { hasta: day(0) }, tar: { hasta: day(0) }, share: { hasta: day(0) }, gan: { hasta: day(0) } }),
     precios_fechas: () => { const m = {}; DB.precios_enc.forEach((e) => (m[e.fecha] ||= { fecha: e.fecha, encuestas: 0, precios: 0 }).encuestas++); DB.precios_obs.forEach((o) => (m[o.fecha] ||= { fecha: o.fecha, encuestas: 0, precios: 0 }).precios++); return Object.values(m).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)); },
     precios_celdas: (a) => { const m = {}; DB.precios_obs.filter((o) => o.fecha === a.p_fecha).forEach((o) => { const k = o.sub + '|' + o.sku_key + '|' + o.precio, x = (m[k] ||= { sub: o.sub, sku_key: o.sku_key, precio: o.precio, n: 0, p: new Set() }); x.n++; x.p.add(o.pdv); }); return Object.values(m).map((x) => ({ sub: x.sub, sku_key: x.sku_key, precio: x.precio, n: x.n, pdvs: x.p.size })); },

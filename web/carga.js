@@ -248,6 +248,13 @@
     return { tp: 'rut', filas: cods.length, descartadas: desc, nuevas: nuevos, actualizadas: actualizados, iguales: cods.length - nuevos - actualizados, estadoTxt };
   }
 
+  /* aplica el supervisor de cada ECM a las bases ya cargadas, de a un ECM por consulta (una sola consulta para todos superaba el tiempo de Supabase) */
+  async function propagarEcms(lista, say) {
+    const tot = {}; let i = 0, hechos = 0;
+    const turno = async () => { while (i < lista.length) { const e = lista[i++]; const { data, error } = await CN.conReintento(() => sb.rpc('ecm_propagar_uno', { p_ecm: e })); if (error) throw error; Object.entries(data || {}).forEach(([k, v]) => (tot[k] = (tot[k] || 0) + Number(v))); hechos++; say && say(`Aplicando supervisores a las bases… ${hechos} de ${lista.length} ECM`); } };
+    await Promise.all([turno(), turno(), turno(), turno()]); return tot;
+  }
+  CN.propagarEcms = propagarEcms;
   /* ---------- ECM (nombre, teléfono, supervisor): una celda vacía no borra lo ya guardado ---------- */
   async function cargarEcm(rows, say) {
     const { data: cur } = await sb.from('ecm_map').select('*'); const act = {}; (cur || []).forEach((x) => (act[ecmNorm(x.ecm)] = x));
@@ -264,7 +271,8 @@
     });
     if (out.length) { const { error } = await sb.from('ecm_map').upsert(out, { onConflict: 'ecm' }); if (error) throw error; }
     say('Aplicando supervisores a todas las bases…');
-    const { data: prop, error: e2 } = await sb.rpc('ecm_propagar'); if (e2) throw e2;
+    const cambiados = out.filter((m) => !act[m.ecm] || (act[m.ecm].supervisor || '') !== (m.supervisor || '')).map((m) => m.ecm);
+    const prop = cambiados.length ? await propagarEcms(cambiados, say) : { visitas: 0, tareas: 0, share: 0, ganancias: 0, justificaciones: 0, evidencias: 0 };
     S.ecmMap = (await sb.from('ecm_map').select('*')).data || []; CN.ecmSync();
     return { tp: 'ecm', filas: rows.length - desc, descartadas: desc, nuevas: nuevos, actualizadas: actualizados, iguales: rows.length - desc - nuevos - actualizados, propagado: prop };
   }
@@ -345,7 +353,7 @@
     };
     document.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { CARGA.splice(+b.dataset.q, 1); pintar(); });
     $('#sync').onclick = async () => { const { data, error } = await sb.rpc('ecm_sync'); error ? fail(error) : toast(`ECM completados: ${data}`); };
-    $('#prop').onclick = async () => { const { data, error } = await sb.rpc('ecm_propagar'); error ? fail(error) : toast('Supervisores aplicados: ' + Object.entries(data).map(([k, v]) => `${k} ${v}`).join(' · ')); };
+    $('#prop').onclick = async () => { try { const { data: l } = await sb.from('ecm_map').select('ecm'); const r = await propagarEcms((l || []).map((x) => x.ecm), (t) => { const m = $('#msg'); if (m) m.textContent = t; }); toast('Supervisores aplicados: ' + Object.entries(r).map(([k, v]) => `${k} ${v}`).join(' · ')); } catch (e) { fail(e); } };
     const go = $('#go'); if (go) go.onclick = ejecutar;
   }
   async function ejecutar() {
@@ -403,7 +411,7 @@
           <td><input aria-label="Supervisor de ${esc(x.ecm)}" data-e="${esc(x.ecm)}" data-f="supervisor" value="${esc(x.supervisor || '')}" style="min-width:180px"></td><td><select aria-label="Estado de ${esc(x.ecm)}" data-ea="${esc(x.ecm)}"><option value="1" ${x.activo !== false ? 'selected' : ''}>Activo</option><option value="0" ${x.activo === false ? 'selected' : ''}>Inactivo</option></select></td><td><span class="pill ${x.origen === 'auto' ? 'F' : 'E'}">${esc(x.origen || 'manual')}</span></td><td><button class="bad" data-x="${esc(x.ecm)}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="6" class="note">Sin ECM. Súbelos en «Cargar bases» o pulsa «Completar desde las bases».</td></tr>'}</tbody></table></div></div>`;
       $('#e_q').oninput = (ev) => { q = ev.target.value; clearTimeout(draw.t); draw.t = setTimeout(() => draw().catch(fail), 350); };
       $('#e_sync').onclick = async () => { const { data: n, error: e } = await sb.rpc('ecm_sync'); e ? fail(e) : (toast(`ECM completados: ${n}`), draw().catch(fail)); };
-      $('#e_prop').onclick = async () => { const { data: r, error: e } = await sb.rpc('ecm_propagar'); e ? fail(e) : toast('Supervisores aplicados: ' + Object.entries(r).map(([k, v]) => `${k} ${v}`).join(' · ')); };
+      $('#e_prop').onclick = async () => { const b = $('#e_prop'); b.disabled = true; try { const r = await propagarEcms((data || []).map((x) => x.ecm), (t) => (b.textContent = t)); toast('Supervisores aplicados: ' + Object.entries(r).map(([k, v]) => `${k} ${v}`).join(' · ')); } catch (e) { fail(e); } finally { b.disabled = false; b.textContent = 'Aplicar supervisores a todas las bases'; } };
       $('#e_tpl').onclick = () => { const A = [['ECM', 'NOMBRE', 'TELEFONO', 'SUPERVISOR', 'ESTADO'], ...(data || []).map((x) => [x.ecm, x.nombre || '', x.telefono || '', x.supervisor || '', x.activo === false ? 'INACTIVO' : 'ACTIVO'])], ws = XLSX.utils.aoa_to_sheet(A);
         for (let k = 1; k < A.length; k++) { const c3 = ws['C' + (k + 1)]; if (c3) { c3.t = 's'; c3.z = '@'; } else ws['C' + (k + 1)] = { t: 's', v: '', z: '@' }; } ws['!cols'] = [{ wch: 12 }, { wch: 34 }, { wch: 16 }, { wch: 28 }];
         const ins = XLSX.utils.aoa_to_sheet([['Cómo llenar esta plantilla'], [''], ['1. Hoja ECM: una fila por ECM (mercaderista). No cambies los encabezados: ECM, NOMBRE, TELEFONO, SUPERVISOR.'], ['2. Puedes agregar ECM nuevos al final: si el código no existe se crea; si ya existe se sustituyen sus datos.'], ['3. Una celda vacía no borra lo que ya está guardado.'], ['4. TELEFONO: escríbelo como texto (con el 0 inicial). SUPERVISOR es opcional; si lo llenas, ese ECM se asigna a ese supervisor.'], ['5. Guarda el archivo y súbelo en «Cargar bases»: el sistema lo reconoce solo.']]); ins['!cols'] = [{ wch: 110 }];

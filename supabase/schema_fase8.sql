@@ -9,3 +9,5 @@
 -- se quitaron los índices sin uso y los disparadores de historial de share_detalle y ganancias (cargas masivas);
 -- bitácora: solo 2 días (disparador bit_purga + pg_cron si existe). Migraciones: rendimiento_conexiones, estado_datos_sin_rls,
 -- bitacora_sin_cargas_masivas, bitacora_solo_2_dias.
+-- ECM: ecm_propagar_uno(p_ecm) aplica el supervisor de un ECM (índices por ecm en share_detalle, ganancias, justificaciones, evidencias);
+-- el cliente lo llama ECM por ECM porque ecm_propagar() en una sola consulta tardaba ~6,5 s y superaba el límite al subir la plantilla.
