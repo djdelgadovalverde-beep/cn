@@ -46,7 +46,10 @@
   const invalidar = () => { VER++; Object.keys(CACHE).forEach((k) => delete CACHE[k]); };
   CN.invalidarAnalisis = invalidar;
 
-  const ag = (rs) => { const a = { p: 0, E: 0, P: 0, M: 0, F: 0, jP: 0, jF: 0, jM: 0, jAd: 0 }; for (const r of rs) { a.p++; a[r.c]++; if (r.jv) a['j' + r.c]++; if (r.jad) a.jAd++; } a.j = a.jP + a.jF + a.jM; a.ef = pc(a.E, a.p); a.ea = pc(a.E + a.j, a.p); a.e1 = pc(a.E, a.p - a.j); a.e2 = pc(a.E, a.p - a.j - a.jAd); return a; };
+  const ON = () => CN.vtAdj !== false; /* «Ver ajuste por justificaciones» activo */
+  const ag = (rs) => { const a = { p: 0, E: 0, P: 0, M: 0, F: 0, jP: 0, jF: 0, jM: 0, jAd: 0 }; for (const r of rs) { a.p++; a[r.c]++; if (r.jv) a['j' + r.c]++; if (r.jad) a.jAd++; } a.j = a.jP + a.jF + a.jM; a.ef = pc(a.E, a.p); a.ea = pc(a.E + a.j, a.p); a.e1 = pc(a.E, a.p - a.j); a.e2 = pc(a.E, a.p - a.j - a.jAd);
+    if (!ON()) { a.j = a.jP = a.jF = a.jM = a.jAd = 0; a.ea = a.e1 = a.e2 = a.ef; } /* sin ajuste: todo sale del dato original */
+    return a; };
   const grp = (rs, f) => { const m = new Map(); rs.forEach((r) => { const k = typeof f === 'function' ? f(r) : r[f]; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return m; };
   const pill = (v, meta) => `<span class="semaforo" style="--c:${tone(v, meta)}"></span>${f1(v)}`;
   const meta0 = (tp) => Math.round(Number(S.cfg[tp === 'vis' ? 'meta_vis' : 'meta_tar'] || 0.9) * 100);
@@ -85,10 +88,10 @@
     const T = a.p - a.E, B = [...grp(rs, 'ecm')].map(([n, x]) => ({ n, ne: x.length - ag(x).E })).sort((p, q) => q.ne - p.ne);
     let c = 0, k = 0; while (k < B.length && c < T * 0.6) c += B[k++].ne;
     const cs = (tp === 'vis' ? [['fuera de rango', a.F], ['perdidas', a.P], ['atenciones de menos de 2 min', a.M]] : [['abiertas', a.P], ['mal ejecutadas', a.M], ['justificadas', a.F]]).sort((p, q) => q[1] - p[1])[0], gap = a.ef - meta;
-    return `<div class="card ex"><h3>Resumen ejecutivo</h3><p>La efectividad es de <b>${f1(a.ef)}</b>, ${gap >= 0 ? gap.toFixed(1) + ' pts sobre' : (-gap).toFixed(1) + ' pts bajo'} la meta de ${meta}%. ${T ? `De ${fN(a.p)} ${tp === 'vis' ? 'visitas programadas' : 'tareas'}, ${fN(T)} no fueron efectivas; la causa principal es ${cs[0]} (${f1(pc(cs[1], T))}). ${k} de ${B.length} ${tp === 'vis' ? 'BDR' : 'ECM'} concentran el 60% de las no efectivas.${a.j ? ` Con las ${fN(a.j)} justificadas validadas la efectividad ajustada sería <b>${f1(a.ea)}</b> (${a.ea - a.ef >= 0 ? '+' : ''}${(a.ea - a.ef).toFixed(1)} pts).` : ' Aún no hay justificaciones validadas que ajustar.'}` : 'Todo fue efectivo.'}</p></div>`;
+    return `<div class="card ex"><h3>Resumen ejecutivo</h3><p>La efectividad es de <b>${f1(a.ef)}</b>, ${gap >= 0 ? gap.toFixed(1) + ' pts sobre' : (-gap).toFixed(1) + ' pts bajo'} la meta de ${meta}%. ${T ? `De ${fN(a.p)} ${tp === 'vis' ? 'visitas programadas' : 'tareas'}, ${fN(T)} no fueron efectivas; la causa principal es ${cs[0]} (${f1(pc(cs[1], T))}). ${k} de ${B.length} ${tp === 'vis' ? 'BDR' : 'ECM'} concentran el 60% de las no efectivas.${!ON() ? '' : a.j ? ` Con las ${fN(a.j)} justificadas validadas la efectividad ajustada sería <b>${f1(a.ea)}</b> (${a.ea - a.ef >= 0 ? '+' : ''}${(a.ea - a.ef).toFixed(1)} pts).` : ' Aún no hay justificaciones validadas que ajustar.'}` : 'Todo fue efectivo.'}</p></div>`;
   }
   const kpis = (tp, a, meta) => `<div class="kp">${kpi(tp === 'vis' ? 'Programadas' : 'Tareas', fN(a.p))}${kpi('Efectivas', fN(a.E), f1(a.ef), 'var(--cE)')}${tp === 'vis' ? kpi('Perdidas', fN(a.P), f1(pc(a.P, a.p)), 'var(--cP)') + kpi('Fuera de rango', fN(a.F), f1(pc(a.F, a.p)), 'var(--cF)') + kpi('Menos de 2 min', fN(a.M), f1(pc(a.M, a.p)), 'var(--cM)') : kpi('Abiertas', fN(a.P), f1(pc(a.P, a.p)), 'var(--cP)') + kpi('Mal ejecutadas', fN(a.M), f1(pc(a.M, a.p)), 'var(--cM)') + kpi('Justificadas (estado)', fN(a.F), f1(pc(a.F, a.p)), 'var(--cF)')}
-    ${kpi('Efectividad', f1(a.ef), `Meta ${meta}%`, tone(a.ef, meta))}${kpi('Con justificadas CN', f1(a.ea), `${fN(a.j)} justificadas válidas`, tone(a.ea, meta))}${a.j ? kpi('Sin las CN', f1(a.e1), `restando ${fN(a.j)} del total`, tone(a.e1, meta)) : ''}${a.jAd ? kpi('Ajustada (sin CN ni adicionales)', f1(a.e2), `restando ${fN(a.j)} CN y ${fN(a.jAd)} adicionales`, tone(a.e2, meta)) : ''}</div>`;
+    ${kpi('Efectividad', f1(a.ef), `Meta ${meta}%`, tone(a.ef, meta))}${ON() ? kpi('Con justificadas CN', f1(a.ea), `${fN(a.j)} justificadas válidas`, tone(a.ea, meta)) : ''}${a.j ? kpi('Sin las CN', f1(a.e1), `restando ${fN(a.j)} del total`, tone(a.e1, meta)) : ''}${a.jAd ? kpi('Ajustada (sin CN ni adicionales)', f1(a.e2), `restando ${fN(a.j)} CN y ${fN(a.jAd)} adicionales`, tone(a.e2, meta)) : ''}</div>`;
   const ADJ = (X, a) => (X.S.adj ? ` <span class="note">(aj. ${f1(a.ea)})</span>` : '');
 
   function dash(tp, X, rs) {
@@ -106,9 +109,9 @@
   function sbd(tp, X, rs) {
     const dm = X.S.dim, meta = X.S.meta, key = dm;
     const G = [...grp(rs, key)].map(([n, x]) => ({ n, sup: x[0].sup, ...ag(x) })).sort((a, b) => a.ef - b.ef);
-    const cols = [{ h: DIMS[tp].find((d) => d[0] === dm)[1] }, { h: 'Supervisor' }, { h: 'Prog.', n: 1 }, { h: 'Efectivas', n: 1 }, ...(tp === 'vis' ? [{ h: 'Perdidas', n: 1 }, { h: 'Fuera rango', n: 1 }, { h: '&lt;2 min', n: 1 }] : [{ h: 'Abiertas', n: 1 }, { h: 'Mal ejec.', n: 1 }, { h: 'Justif.', n: 1 }]), { h: 'Efectividad', n: 1 }, { h: 'Justif. válidas', n: 1 }, { h: 'Ajustada', n: 1 }];
-    const rows = G.map((x) => ({ c: [esc(x.n), esc(x.sup), fN(x.p), fN(x.E), fN(tp === 'vis' ? x.P : x.P), fN(tp === 'vis' ? x.F : x.M), fN(tp === 'vis' ? x.M : x.F), pill(x.ef, meta), fN(x.j), pill(x.ea, meta)],
-      s: [x.n, x.sup, x.p, x.E, x.P, tp === 'vis' ? x.F : x.M, tp === 'vis' ? x.M : x.F, x.ef, x.j, x.ea], x: [x.n, x.sup, x.p, x.E, x.P, tp === 'vis' ? x.F : x.M, tp === 'vis' ? x.M : x.F, +x.ef.toFixed(2), x.j, +x.ea.toFixed(2)] }));
+    const cols = [{ h: DIMS[tp].find((d) => d[0] === dm)[1] }, { h: 'Supervisor' }, { h: 'Prog.', n: 1 }, { h: 'Efectivas', n: 1 }, ...(tp === 'vis' ? [{ h: 'Perdidas', n: 1 }, { h: 'Fuera rango', n: 1 }, { h: '&lt;2 min', n: 1 }] : [{ h: 'Abiertas', n: 1 }, { h: 'Mal ejec.', n: 1 }, { h: 'Justif.', n: 1 }]), { h: 'Efectividad', n: 1 }, ...(ON() ? [{ h: 'Justif. válidas', n: 1 }, { h: 'Ajustada', n: 1 }] : [])];
+    const rows = G.map((x) => ({ c: [esc(x.n), esc(x.sup), fN(x.p), fN(x.E), fN(tp === 'vis' ? x.P : x.P), fN(tp === 'vis' ? x.F : x.M), fN(tp === 'vis' ? x.M : x.F), pill(x.ef, meta), ...(ON() ? [fN(x.j), pill(x.ea, meta)] : [])],
+      s: [x.n, x.sup, x.p, x.E, x.P, tp === 'vis' ? x.F : x.M, tp === 'vis' ? x.M : x.F, x.ef, ...(ON() ? [x.j, x.ea] : [])], x: [x.n, x.sup, x.p, x.E, x.P, tp === 'vis' ? x.F : x.M, tp === 'vis' ? x.M : x.F, +x.ef.toFixed(2), ...(ON() ? [x.j, +x.ea.toFixed(2)] : [])] }));
     if (dm === 'sup') { cols.splice(1, 1); rows.forEach((r) => { r.c.splice(1, 1); r.s.splice(1, 1); r.x.splice(1, 1); }); }
     return `<div class="bar">${DIMS[tp].map(([k, t]) => `<button data-dim="${k}" class="${k === dm ? 'pri' : ''}">${t}</button>`).join('')}</div><div class="card">${table(cols, rows, { name: `ranking_${tp}_${dm}`, max: 400 })}</div>`;
   }
@@ -131,7 +134,7 @@
     const C = [...grp(bs, (r) => r.ecm + '|' + r.cli)].map(([k, x]) => ({ x, a: ag(x) })).sort((p, q) => q.a.p - p.a.p);
     const tipos = tp === 'vis' ? [['P', 'Perdidas'], ['F', 'Fuera de rango'], ['M', 'Menos de 2 min']] : [['P', 'Abiertas'], ['M', 'Mal ejecutadas'], ['F', 'Justificadas']];
     return `<div class="bar">${tipos.map(([c, n]) => `<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-at="${c}" ${T.includes(c) ? 'checked' : ''}> ${n}</label>`).join('')}<span class="note">${fN(bs.length)} afectadas · ${fN(new Set(bs.map((r) => r.cli)).size)} clientes</span></div>
-      <div class="g2"><div class="card">${table([{ h: tp === 'vis' ? 'BDR' : 'ECM' }, { h: 'Supervisor' }, { h: 'Clientes', n: 1 }, { h: 'Prog.', n: 1 }, { h: 'Afectadas', n: 1 }, { h: 'Efectividad', n: 1 }, { h: 'Ajustada', n: 1 }], B.map((b) => ({ c: [esc(b.n), esc(b.sup), fN(b.cl), fN(b.p), fN(b.v), pill(b.ef, X.S.meta), pill(b.ea, X.S.meta)], s: [b.n, b.sup, b.cl, b.p, b.v, b.ef, b.ea] })), { name: 'afectados_ecm', max: 150 })}</div>
+      <div class="g2"><div class="card">${table([{ h: tp === 'vis' ? 'BDR' : 'ECM' }, { h: 'Supervisor' }, { h: 'Clientes', n: 1 }, { h: 'Prog.', n: 1 }, { h: 'Afectadas', n: 1 }, { h: 'Efectividad', n: 1 }, ...(ON() ? [{ h: 'Ajustada', n: 1 }] : [])], B.map((b) => ({ c: [esc(b.n), esc(b.sup), fN(b.cl), fN(b.p), fN(b.v), pill(b.ef, X.S.meta), ...(ON() ? [pill(b.ea, X.S.meta)] : [])], s: [b.n, b.sup, b.cl, b.p, b.v, b.ef, b.ea] })), { name: 'afectados_ecm', max: 150 })}</div>
       <div class="card"><h3>Justificaciones</h3>${table([{ h: 'Motivo / justificación' }, { h: 'Registros', n: 1 }, { h: '%', n: 1 }], Object.entries(J).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ c: [esc(k), fN(v), f1(pc(v, bs.length))], s: [k, v, pc(v, bs.length)] })), { name: 'justificaciones' })}</div></div>
       <div class="card"><h3>Clientes afectados</h3>${table([{ h: 'Cliente' }, { h: tp === 'vis' ? 'BDR' : 'ECM' }, { h: 'Afectadas', n: 1 }, { h: 'Fechas' }, { h: 'Motivo' }], C.map((o) => { const r = o.x[0]; return { c: [`${esc(r.cn)}<br><small class="mu">${esc(r.cli)}</small>`, esc(r.ecm), fN(o.a.p), esc(o.x.map((q) => q.d.slice(5)).sort().join(', ')), esc([...new Set(o.x.map((q) => (q.j ? q.j.motivo : q.jus)))].join(' · '))], s: [r.cn, r.ecm, o.a.p, '', ''] }; }), { name: 'clientes_afectados', max: 200 })}</div>`;
   }
@@ -149,7 +152,7 @@
     const g = gran(X), s = serie(rs, g), D = [0, 1, 2, 3, 4, 5, 6].map((d) => ({ d, ...ag(rs.filter((r) => dow(r.d) === d)) })).filter((x) => x.p);
     const comp = tp === 'vis' ? [['E', 'Efectivas'], ['P', 'Perdidas'], ['F', 'Fuera de rango'], ['M', 'Menos de 2 min']] : [['E', 'Efectivas'], ['M', 'Mal ejecutadas'], ['F', 'Justificadas'], ['P', 'Abiertas']];
     return `<div class="bar">${[['auto', 'Auto'], ['day', 'Día'], ['week', 'Semana'], ['month', 'Mes']].map(([k, t]) => `<button data-gran="${k}" class="${X.S.gran === k ? 'pri' : ''}">${t}</button>`).join('')}</div>
-      <div class="card"><h3>Efectividad en el tiempo</h3>${line(s.ks.map((k) => lab(g, k)), [{ n: 'Efectividad', c: COL[0], d: s.a.map((x) => x.ef) }, { n: 'Ajustada', c: COL[2], d: s.a.map((x) => x.ea) }], { meta: X.S.meta, ymax: 100, pct: true, tipfy: (v) => v.toFixed(1) + '%' })}</div>
+      <div class="card"><h3>Efectividad en el tiempo</h3>${line(s.ks.map((k) => lab(g, k)), [{ n: 'Efectividad', c: COL[0], d: s.a.map((x) => x.ef) }, ...(ON() ? [{ n: 'Ajustada', c: COL[2], d: s.a.map((x) => x.ea) }] : [])], { meta: X.S.meta, ymax: 100, pct: true, tipfy: (v) => v.toFixed(1) + '%' })}</div>
       <div class="g2"><div class="card"><h3>Volumen por estado</h3>${vstack(s.ks.map((k) => lab(g, k)), comp.map(([c, n]) => ({ n, c: CAT[c], d: s.a.map((x) => x[c]) })))}</div>
       <div class="card"><h3>Efectividad por día de la semana</h3>${hbar(D.map((x) => ({ l: WDS[x.d], v: x.ef, t: f1(x.ef), c: tone(x.ef, X.S.meta), tip: `${WDS[x.d]}: ${fN(x.p)} · ${f1(x.ef)}` })), { max: 100, meta: X.S.meta })}</div></div>`;
   }
@@ -195,7 +198,7 @@
   function ins(tp, X, rs) {
     const a = ag(rs), meta = X.S.meta, out = []; if (!a.p) return '<div class="card"><p>Sin datos para analizar.</p></div>';
     const add = (n, t, x, r) => out.push({ n, t, x, r });
-    add(a.ef >= meta ? 'ok' : a.ef >= meta - 15 ? 'warn' : 'bad', 'Cumplimiento general', `Efectividad de ${f1(a.ef)} frente a una meta de ${meta}% (${a.ef - meta >= 0 ? '+' : ''}${(a.ef - meta).toFixed(1)} pts). Ajustada por justificaciones: ${f1(a.ea)}.`, a.ef < meta ? 'Revisar primero las causas principales y a los supervisores bajo la meta.' : 'Mantener el ritmo y vigilar a los casos individuales.');
+    add(a.ef >= meta ? 'ok' : a.ef >= meta - 15 ? 'warn' : 'bad', 'Cumplimiento general', `Efectividad de ${f1(a.ef)} frente a una meta de ${meta}% (${a.ef - meta >= 0 ? '+' : ''}${(a.ef - meta).toFixed(1)} pts).${ON() ? ' Ajustada por justificaciones: ' + f1(a.ea) + '.' : ''}`, a.ef < meta ? 'Revisar primero las causas principales y a los supervisores bajo la meta.' : 'Mantener el ritmo y vigilar a los casos individuales.');
     const T = a.p - a.E, cs = (tp === 'vis' ? [['visitas fuera de rango', a.F], ['visitas perdidas', a.P], ['atenciones de menos de 2 minutos', a.M]] : [['tareas abiertas (sin ejecutar)', a.P], ['tareas mal ejecutadas', a.M], ['tareas justificadas', a.F]]).sort((p, q) => q[1] - p[1]);
     if (T) add(cs[0][1] / T > 0.5 ? 'bad' : 'warn', 'Causa principal', `${f1(pc(cs[0][1], T))} de lo no efectivo corresponde a ${cs[0][0]}; luego ${cs[1][0]} (${f1(pc(cs[1][1], T))}).`, tp === 'vis' ? 'Fuera de rango suele ser GPS/ruta; menos de 2 min apunta a visitas sin ejecución real.' : 'Abiertas indica falta de gestión; mal ejecutadas, falla técnica en pilares.');
     const S_ = [...grp(rs, 'sup')].map(([n, x]) => { const E = [...grp(x, 'ecm')].map(([b, y]) => ag(y)); return { n, ...ag(x), nb: E.length, nc: E.filter((q) => q.ef < meta).length }; }).filter((x) => x.p >= 20);
@@ -230,10 +233,10 @@
   function pilares(X, rs) {
     const meta = X.S.meta, P = [...grp(rs, 'pil')].map(([n, x]) => ({ n, ...ag(x) })).sort((a, b) => a.ef - b.ef), F = rs.filter((r) => r.frio), N = rs.filter((r) => !r.frio), af = ag(F), an = ag(N);
     const fs = [...grp(F, 'ecm')].map(([n, x]) => ({ n, sup: x[0].sup, ...ag(x) })).sort((a, b) => a.ef - b.ef);
-    return `<div class="kp">${kpi('Tareas de equipo de frío', fN(F.length), 'Efectividad ' + f1(af.ef), tone(af.ef, meta))}${kpi('Resto de tareas', fN(N.length), 'Efectividad ' + f1(an.ef), tone(an.ef, meta))}${kpi('Frío ajustada', f1(af.ea), fN(af.j) + ' justificadas válidas')}</div>
+    return `<div class="kp">${kpi('Tareas de equipo de frío', fN(F.length), 'Efectividad ' + f1(af.ef), tone(af.ef, meta))}${kpi('Resto de tareas', fN(N.length), 'Efectividad ' + f1(an.ef), tone(an.ef, meta))}${ON() ? kpi('Frío ajustada', f1(af.ea), fN(af.j) + ' justificadas válidas') : ''}</div>
       <div class="g2"><div class="card"><h3>Efectividad por pilar</h3>${hbar(P.map((x) => ({ l: x.n, v: x.ef, t: f1(x.ef), c: tone(x.ef, meta), tip: `${x.n}\n${fN(x.p)} tareas · ${f1(x.ef)} · mal ejecutadas ${fN(x.M)}` })), { max: 100, meta })}</div>
       <div class="card"><h3>Equipo de frío por ECM · menor a mayor</h3>${hbar(fs.slice(0, 15).map((x) => ({ l: x.n, v: x.ef, t: f1(x.ef), c: tone(x.ef, meta), tip: `${x.n} (${x.sup})\n${fN(x.p)} tareas de frío · ${f1(x.ef)}` })), { max: 100, meta }) || '<p class="note">No hay tareas marcadas como equipo de frío. Revisa la expresión «frio_regex» en Administración.</p>'}</div></div>
-      <div class="card">${table([{ h: 'Pilar' }, { h: 'Tareas', n: 1 }, { h: 'Efectivas', n: 1 }, { h: 'Mal ejec.', n: 1 }, { h: 'Abiertas', n: 1 }, { h: 'Efectividad', n: 1 }, { h: 'Ajustada', n: 1 }], P.map((x) => ({ c: [esc(x.n), fN(x.p), fN(x.E), fN(x.M), fN(x.P), pill(x.ef, meta), pill(x.ea, meta)], s: [x.n, x.p, x.E, x.M, x.P, x.ef, x.ea] })), { name: 'pilares' })}</div>`;
+      <div class="card">${table([{ h: 'Pilar' }, { h: 'Tareas', n: 1 }, { h: 'Efectivas', n: 1 }, { h: 'Mal ejec.', n: 1 }, { h: 'Abiertas', n: 1 }, { h: 'Efectividad', n: 1 }, ...(ON() ? [{ h: 'Ajustada', n: 1 }] : [])], P.map((x) => ({ c: [esc(x.n), fN(x.p), fN(x.E), fN(x.M), fN(x.P), pill(x.ef, meta), ...(ON() ? [pill(x.ea, meta)] : [])], s: [x.n, x.p, x.E, x.M, x.P, x.ef, x.ea] })), { name: 'pilares' })}</div>`;
   }
 
   const FN = () => ({ dash, sbd, rei, afe, dur, time, heat: heatmap, pen, pry, ins, pil: (a, b, c) => pilares(b, c), ...(CN.vtTabs || {}) });
@@ -251,6 +254,7 @@
       keep('ger', (r) => inA(s.reg, r.reg)); keep('sup', (r) => inA(s.reg, r.reg) && inA(s.ger, r.ger)); keep('ecm', (r) => inA(s.reg, r.reg) && inA(s.ger, r.ger) && inA(s.sup, r.sup)); draw().catch(fail);
     };
     const draw = async () => {
+      CN.vtAdj = X.S.adj;
       if (!X.D || X.D.ver !== VER || X.D.d !== X.S.from || X.D.h !== X.S.to || (X.D.sig !== sigF(X.S) && !(X.D.sig === '{}'))) { m.innerHTML = '<p class="note">Cargando datos…</p>'; const [dd, oo] = await Promise.all([cargar(tp, X.S.from, X.S.to, X.S), opciones(tp, X.S.from, X.S.to)]); X.D = dd; X.O = oo; }
       else if (!X.O) X.O = await opciones(tp, X.S.from, X.S.to);
       const rs = filtrar(X), tabsL = tabsDe(); if (tabsL.length && !tabsL.some((t) => t[0] === X.S.tab)) X.S.tab = tabsL[0][0];
@@ -282,5 +286,5 @@
   }
   VIEWS.visitas = () => hub('vis');
   VIEWS.tareas = () => hub('tar');
-  CN.cargarVT = cargar; CN.optsVT = opciones; CN.agVT = ag; CN.grp = grp; CN.monthRange = monthRange; CN.dayAdd = dayAdd; CN.wk = wk; CN.pill = pill;
+  CN.cargarVT = cargar; CN.optsVT = opciones; CN.agVT = ag; CN.vtOn = ON; CN.grp = grp; CN.monthRange = monthRange; CN.dayAdd = dayAdd; CN.wk = wk; CN.pill = pill;
 })();
