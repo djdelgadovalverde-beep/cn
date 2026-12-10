@@ -107,12 +107,13 @@
   VZ.mselHandler = null;
   /* atajos de periodo: cargan menos datos. Cada vista fija VZ.rangeHandler(desde, hasta) */
   VZ.rangeHandler = null;
-  VZ.quick = () => '<span class="quick" role="group" aria-label="Periodo rápido"><button type="button" data-rq="sem">Semana actual</button><button type="button" data-rq="sem0">Semana pasada</button><button type="button" data-rq="mes">Mes actual</button><button type="button" data-rq="mes0">Mes pasado</button></span>';
+  VZ.quick = () => '<span class="quick" role="group" aria-label="Periodo rápido"><button type="button" data-rq="hoy">Hoy</button><button type="button" data-rq="ayer">Ayer</button><button type="button" data-rq="sem">Semana actual</button><button type="button" data-rq="sem0">Semana pasada</button><button type="button" data-rq="mes">Mes actual</button><button type="button" data-rq="mes0">Mes pasado</button></span>';
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('[data-rq]'); if (!b || !VZ.rangeHandler) return;
     const wsd = Number((typeof S !== 'undefined' && S.cfg && S.cfg.semana_inicio) ?? 3), f = (d) => d.toISOString().slice(0, 10), t = new Date(), h = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()));
     const k = b.dataset.rq; let d1, d2;
-    if (k.startsWith('sem')) { const off = (h.getUTCDay() - wsd + 7) % 7; d1 = new Date(h); d1.setUTCDate(h.getUTCDate() - off - (k === 'sem0' ? 7 : 0)); d2 = new Date(d1); d2.setUTCDate(d1.getUTCDate() + 6); }
+    if (k === 'hoy' || k === 'ayer') { d1 = new Date(h); if (k === 'ayer') d1.setUTCDate(h.getUTCDate() - 1); d2 = new Date(d1); }
+    else if (k.startsWith('sem')) { const off = (h.getUTCDay() - wsd + 7) % 7; d1 = new Date(h); d1.setUTCDate(h.getUTCDate() - off - (k === 'sem0' ? 7 : 0)); d2 = new Date(d1); d2.setUTCDate(d1.getUTCDate() + 6); }
     else { d1 = new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - (k === 'mes0' ? 1 : 0), 1)); d2 = new Date(Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth() + 1, 0)); }
     VZ.rangeHandler(f(d1), f(d2));
   });
