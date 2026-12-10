@@ -213,14 +213,27 @@
       <div class="savebar ${nDirty() ? 'on' : ''}"><span>${nDirty()} cambios sin guardar</span><button data-act="discard" ${nDirty() ? '' : 'disabled'}>Descartar</button><button class="pri" data-act="save" ${nDirty() ? '' : 'disabled'}>Guardar cambios</button></div>`;
   }
   /* descarga en Excel lo que está filtrado (todas las páginas, no solo la visible) */
-  function exportarXls() {
+  async function exportarXls() {
     const tp = RG.tipo, d = D_(), L = regFil().sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.ecm.localeCompare(b.ecm))); if (!L.length) return toast('No hay registros con estos filtros.');
-    const I = ECMI(), head = ['Fecha', ...(tp === 'vis' ? ['Duración (min:seg)'] : []), tp === 'vis' ? 'BDR' : 'ECM', 'Nombre ECM', 'Supervisor', 'Código cliente', 'Cliente', 'Categoría', 'Estado', ...(tp === 'vis' ? ['Justificación escrita'] : ['Tarea', 'Pilar', 'Justificación de la tarea']), 'Motivo', 'Responsable', 'Observación', 'Evidencias (fotos)', 'Enlaces de Involves', 'Gestión (WhatsApp)', 'Reincidente'];
-    const rows = L.map((r) => { const m = cMot(r), e = ESTL[estOf(r)];
+    const I = ECMI(), head = ['Fecha', ...(tp === 'vis' ? ['Duración (min:seg)'] : []), tp === 'vis' ? 'BDR' : 'ECM', 'Nombre ECM', 'Supervisor', 'Código cliente', 'Cliente', 'Categoría', 'Estado', ...(tp === 'vis' ? ['Justificación escrita'] : ['Tarea', 'Pilar', 'Justificación de la tarea']), 'Motivo', 'Responsable', 'Observación', 'Fotos (cantidad)', 'Fotos (enlaces)', 'Enlaces de Involves', 'Ubicación (Google Maps)', 'Gestión (WhatsApp)', 'Reincidente'];
+    toast('Preparando Excel con fotos, enlaces y ubicación…');
+    const trozos = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; }, FT = new Map(), IV = new Map();
+    try {
+      const idsF = L.filter((r) => (d.EV.get(r.id) || 0) > 0).map((r) => r.id), idsL = tp === 'vis' ? L.filter((r) => d.LK.has(r.id)).map((r) => r.id) : L.map((r) => r.id);
+      await Promise.all([...trozos(idsF, 100).map(async (ch) => {
+        const { data } = await sb.from('evidencias').select('registro_id,path').eq('tipo', tp).in('registro_id', ch).order('creado_en'); const E = data || []; if (!E.length) return;
+        const { data: su } = await sb.storage.from('evidencias').createSignedUrls([...new Set(E.map((x) => x.path))], 604800), U = new Map((su || []).map((x) => [x.path, x.signedUrl]));
+        E.forEach((x) => { if (U.get(x.path)) (FT.get(x.registro_id) || FT.set(x.registro_id, []).get(x.registro_id)).push(U.get(x.path)); });
+      }), ...trozos(idsL, 100).map(async (ch) => {
+        if (tp === 'vis') { const { data } = await sb.from('enlaces').select('visita_id,efectividad,check_in,check_out,foto_antes,foto_despues').in('visita_id', ch); (data || []).forEach((x) => IV.set(x.visita_id, [['Efectividad', x.efectividad], ['Check-in', x.check_in], ['Check-out', x.check_out], ['Foto antes', x.foto_antes], ['Foto después', x.foto_despues]].flatMap(([l, v]) => urls(v).map((u) => l + ': ' + u)))); }
+        else { const { data } = await sb.from('tareas').select('id,url_imagen,url_link').in('id', ch); (data || []).forEach((x) => IV.set(x.id, [...urls(x.url_imagen).map((u) => 'Imagen: ' + u), ...urls(x.url_link).map((u) => 'Link: ' + u)])); }
+      })]);
+    } catch (e) { return fail(e); }
+    const rows = L.map((r) => { const m = cMot(r), e = ESTL[estOf(r)], ub = UB[r.cli];
       return [r.d, ...(tp === 'vis' ? [durTxt(r.min)] : []), r.ecm, (I[r.ecm] || [])[0] || '', r.sup || '', r.cli, r.cn, CATLX[tp][r.c] || r.c, e,
         ...(tp === 'vis' ? [r.jus === 'SIN JUSTIFICACIÓN' ? (r.jtxt || '') : r.jus + (r.jtxt ? ' · ' + r.jtxt : '')] : [r.task || '', r.pil || '', r.jus && r.jus !== 'SIN JUSTIFICACIÓN' ? r.jus : '']),
-        m || '', respRow(r) || '', cObs(r) || '', d.EV.get(r.id) || 0, d.LK.has(r.id) ? 'Sí' : 'No', d.GE.get(r.id) || '', isRei(r) ? 'Sí' : 'No']; });
-    const ws = XLSX.utils.aoa_to_sheet([head, ...rows]), wb = XLSX.utils.book_new(); ws['!cols'] = head.map((h) => ({ wch: /Tarea|Justificación|Observación|Cliente/.test(h) ? 40 : 16 })); ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
+        m || '', respRow(r) || '', cObs(r) || '', d.EV.get(r.id) || 0, (FT.get(r.id) || []).join('\n'), (IV.get(r.id) || []).join('\n'), ub ? `https://www.google.com/maps?q=${ub.lat},${ub.lng}` : '', d.GE.get(r.id) || '', isRei(r) ? 'Sí' : 'No']; });
+    const ws = XLSX.utils.aoa_to_sheet([head, ...rows]), wb = XLSX.utils.book_new(); ws['!cols'] = head.map((h) => ({ wch: /Tarea|Justificación|Observación|Cliente|enlaces|Involves|Maps/.test(h) ? 40 : 16 })); ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
     XLSX.utils.book_append_sheet(wb, ws, tp === 'vis' ? 'Visitas' : 'Tareas'); XLSX.writeFile(wb, `asignar_motivos_${tp === 'vis' ? 'visitas' : 'tareas'}_${RG.from || 'inicio'}_${RG.to || 'hoy'}.xlsx`); toast(`Excel descargado: ${fN(rows.length)} registros`);
   }
   function vistaRei() {
