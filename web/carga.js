@@ -68,6 +68,7 @@
     if (has('PERFILDELPDV') && has('EMPLEADO')) return any(/CARASGANADAS|RUMASGANADAS/) ? 'gan' : 'enl';
     if (has('DESCRIPCIONPREGUNTA') && has('RESPUESTA') && has('CODIGOCLIENTE')) return 'enc';
     if (has('CLIENTESAP') && has('NOMBRECLIENTE3')) return 'rut';
+    if (has('PERFILDELPDV') && has('NOMBREDELPDV') && (has('CADENA') || has('MACRORREGIONAL'))) return 'rut';   // «Informe de Punto de Venta» de Involves
     if (has('ECM') && has('TELEFONO')) return 'ecm';
     if (has('CODIGO') && (has('PDV') || has('REGION') || has('CADENA') || has('KAM'))) return 'rut';
     if ((has('TIPOS') || has('TIPO') || has('INDICADOR')) && (has('VALOR') || has('META')) && (has('PERIODO') || has('MES') || has('AMBITO') || has('CLAVE'))) return 'meta';
