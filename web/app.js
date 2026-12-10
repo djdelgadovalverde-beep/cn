@@ -40,6 +40,14 @@ CN.logAcc = (evento, vista) => { try { if (!S.me) return; sb.from('accesos').ins
 CN.ecmSync = () => { CN.ecmInact = new Set((S.ecmMap || []).filter((e) => e.activo === false).map((e) => String(e.ecm || '').trim().toUpperCase())); };
 CN.ecmOff = (e) => !!CN.ecmInact && CN.ecmInact.has(String(e || '').trim().toUpperCase());
 CN.sinOff = (rows) => (CN.ecmInact && CN.ecmInact.size ? rows.filter((x) => !CN.ecmOff(x.ecm)) : rows);
+/* ubicación de los PDV: la nueva no reemplaza a la actual hasta que el PDV sale efectivo (ubic_promover) */
+CN.distM = (a, b, c, d) => { const r = Math.PI / 180, h = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(h)); };
+CN.distTxt = (m) => (m == null ? '' : m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2).replace('.', ',') + ' km');
+CN.mapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
+CN.ubGuardar = async (codigo, lat, lng, act) => {
+  if (!act || act.lat == null) { const f = { codigo, lat, lng, fecha: new Date().toISOString(), origen: 'manual', lat_nueva: null, lng_nueva: null, nueva_fecha: null, dist_m: null }; const { error } = await sb.from('ubicaciones').upsert(f, { onConflict: 'codigo' }); if (error) throw error; return { ...(act || {}), ...f, aplicada: true }; }
+  const f = { lat_nueva: lat, lng_nueva: lng, nueva_fecha: new Date().toISOString(), dist_m: CN.distM(act.lat, act.lng, lat, lng) }; const { error } = await sb.from('ubicaciones').update(f).eq('codigo', codigo); if (error) throw error; return { ...act, ...f, aplicada: false };
+};
 async function boot() {
   const { data } = await sb.auth.getSession();
   if (!data.session) return loginView();

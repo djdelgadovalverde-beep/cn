@@ -214,7 +214,7 @@
   /* ---------- rutero (acepta el maestro SAP, el rutero del BI y el informe de punto de venta) ---------- */
   async function cargarRutero(rows, say, opcion) {
     const first = (r, names) => { for (const n of names) { const v = r[key(n)]; if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim(); } return ''; };
-    const nuevo = {}, estCol = {}; let desc = 0;
+    const nuevo = {}, estCol = {}, gps = {}; let desc = 0;
     rows.forEach((r) => {
       const cod = first(r, ['CODIGO', 'CODIGO CLIENTE', 'CODIGOCLIENTE', 'CLIENTE_SAP', 'PERFIL DEL PDV']).replace(/\.0+$/, ''); if (!/^\d{1,12}$/.test(cod)) { desc++; return; }
       const regRaw = first(r, ['REGION', 'MACRORREGIONAL', 'NOMBRE_DIRECCION']);
@@ -222,6 +222,10 @@
         ciudad: first(r, ['CIUDAD']), supervisor: first(r, ['SUPERVISOR']), ecm: ecmNorm(first(r, ['ECM', 'SectorDesarrollo'])), dia_visita: first(r, ['DIA DE VISITA', 'DiaVisitaBDR']),
         subcadena: first(r, ['SUBCADENA', 'TIPOLOGIA']), kam: first(r, ['KAM']), gerencia: first(r, ['GrupoGerencia']), grupo_supervision: first(r, ['GrupoSupervision']),
         sub_cadena: (CN.subDe && CN.subDe(first(r, ['CADENA']), first(r, ['PDV', 'NOMBRE PDV', 'NombreCliente3', 'NOMBRE DEL PDV', 'NOMBRE']))) || '', grupo_cadena: (CN.grupoDe && CN.grupoDe(first(r, ['CADENA']), first(r, ['PDV', 'NOMBRE PDV', 'NombreCliente3', 'NOMBRE DEL PDV', 'NOMBRE']))) || '', semanas: first(r, ['SemanasVisita']), dia_entrega: first(r, ['Dia Entrega']), agrupacion: first(r, ['AGRUPACION']), gestor: first(r, ['GESTOR']) };
+      const nn = (v) => { const x = parseFloat(String(v).replace(',', '.')); return Number.isFinite(x) ? x : null; };
+      let la = nn(first(r, ['LATITUD', 'LATITUDE', 'LAT', 'LATITUD PDV', 'COORDENADA Y'])), lo = nn(first(r, ['LONGITUD', 'LONGITUDE', 'LNG', 'LON', 'LONG', 'LONGITUD PDV', 'COORDENADA X']));
+      if (la == null || lo == null) { const gp = first(r, ['GPS', 'UBICACION', 'COORDENADAS', 'GEOLOCALIZACION']).match(/(-?\d{1,2}[.,]\d+)\s*[;,\s]\s*(-?\d{1,3}[.,]\d+)/); if (gp) { la = nn(gp[1]); lo = nn(gp[2]); } }
+      if (la != null && lo != null && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0)) gps[cod] = [la, lo];
       const ev = norm(first(r, ['ESTADO PDV', 'ESTADO DEL PDV', 'ACTIVO', 'ESTADO', 'STATUS'])); if (ev) { if (/^(INACTIVO|INACTIVE|NO|0|FALSE|BAJA|CERRADO|DESACTIVADO)$/.test(ev)) estCol[cod] = false; else if (/^(ACTIVO|ACTIVE|SI|1|TRUE|ALTA|ACTIVADO)$/.test(ev)) estCol[cod] = true; }
     });
     const cods = Object.keys(nuevo); if (!cods.length) throw new Error('No encontré filas válidas en el rutero (el código debe ser numérico).');
@@ -235,6 +239,13 @@
       if (!o) { nuevos++; out.push(m); } else if (Object.keys(n).some((k) => (m[k] || '') !== (o[k] || ''))) { actualizados++; out.push(m); }
     });
     for (let i = 0; i < out.length; i += 1000) { say(`Guardando rutero: ${Math.min(i + 1000, out.length)} de ${out.length}…`); const { error } = await sb.from('rutero').upsert(out.slice(i, i + 1000), { onConflict: 'codigo' }); if (error) throw error; }
+    /* ubicación (latitud / longitud) del rutero: llena a los PDV sin ubicación y refresca las que vinieron del rutero; las puestas a mano no se tocan */
+    let gpsN = 0, gpsMano = 0; const gc = Object.keys(gps);
+    if (gc.length) {
+      say('Guardando ubicaciones del rutero…'); const U = {}; (await CN.fetchPar((o) => sb.from('ubicaciones').select('codigo,lat,lng,origen', o).order('codigo'))).forEach((x) => (U[x.codigo] = x)); const ub = [];
+      gc.forEach((c) => { const u = U[c], [la, lo] = gps[c]; if (!u) ub.push({ codigo: c, lat: la, lng: lo, origen: 'rutero', fecha: new Date().toISOString() }); else if (u.origen === 'rutero') { if (u.lat !== la || u.lng !== lo) ub.push({ codigo: c, lat: la, lng: lo, origen: 'rutero', fecha: new Date().toISOString() }); } else if (u.lat !== la || u.lng !== lo) gpsMano++; });
+      for (let i = 0; i < ub.length; i += 1000) { const { error } = await sb.from('ubicaciones').upsert(ub.slice(i, i + 1000), { onConflict: 'codigo' }); if (error) throw error; } gpsN = ub.length;
+    }
     /* activos / inactivos según este rutero: columna Estado/Activo por fila y, si se pide, «rutero completo» (los que no vienen quedan inactivos) */
     const hoy = new Date().toISOString().slice(0, 10), nota = 'Según rutero del ' + hoy.split('-').reverse().join('/'), ponActivo = new Set(), ponInactivo = new Set();
     cods.forEach((cd) => { if (estCol[cd] === true) ponActivo.add(cd); else if (estCol[cd] === false) ponInactivo.add(cd); else if (opcion === 'completo') ponActivo.add(cd); });
@@ -245,7 +256,7 @@
         const { error } = await sb.from('rutero').update({ activo: val, estado_manual: true, inactivo_desde: val ? null : hoy, estado_motivo: nota, estado_actualizado: new Date().toISOString() }).in('codigo', part); if (error) throw error; }
     }
     const estadoTxt = (ponActivo.size || ponInactivo.size) ? `Según el rutero: ${inactivados} PDV pasaron a inactivos y ${activados} a activos${opcion === 'completo' ? ' (rutero completo: los que no vienen quedan inactivos)' : ' (columna Estado del archivo)'}.` : '';
-    return { tp: 'rut', filas: cods.length, descartadas: desc, nuevas: nuevos, actualizadas: actualizados, iguales: cods.length - nuevos - actualizados, estadoTxt };
+    return { tp: 'rut', filas: cods.length, descartadas: desc, nuevas: nuevos, actualizadas: actualizados, iguales: cods.length - nuevos - actualizados, estadoTxt: [estadoTxt, gc.length ? `Ubicaciones: ${gc.length} con latitud y longitud en el archivo; ${gpsN} guardadas o actualizadas${gpsMano ? `; ${gpsMano} no se cambiaron porque ya tienen ubicación puesta a mano` : ''}.` : ''].filter(Boolean).join(' ') };
   }
 
   /* aplica el supervisor de cada ECM a las bases ya cargadas, de a un ECM por consulta (una sola consulta para todos superaba el tiempo de Supabase) */
@@ -382,6 +393,7 @@
         RES.push(r); if (r.estadoTxt) { const o = document.createElement('div'); o.textContent = r.estadoTxt; RES.push({ tp: 'pdv', node: o, filas: null }); }
         await sb.from('cargas').insert({ tipo: tp === 'enc' ? 'enc' : tp, modo: tp === 'vis' || tp === 'tar' ? modo : null, archivo: c.file.name.slice(0, 200), filas: r.filas || null, nuevas: r.nuevas || null, actualizadas: r.actualizadas || null, iguales: r.iguales || null, borradas: r.borradas || null, detalle: { trans: r.trans || null, motivoEfectivas: r.motivoEfectivas || null } });
       }
+      if (L.some((x) => x.tp === 'vis')) { try { const { data: np } = await sb.rpc('ubic_promover'); if (np) toast(`${np} ubicación(es) nueva(s) pasaron a ser la oficial porque el PDV ya salió efectivo.`); } catch (e) { /* no es crítico */ } }
       if (L.some((x) => ['rut', 'vis', 'tar', 'enc', 'gan'].includes(x.tp))) { /* el estado de los PDV sigue a los datos que se suben */
         say('Actualizando PDV activos / inactivos…'); const o = document.createElement('div');
         try { const { data, error } = await sb.rpc('pdv_recalcular_estado'); if (error) throw error;
