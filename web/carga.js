@@ -180,12 +180,14 @@
     return n;
   }
 
+  /* modos de carga: ambos = actualiza lo existente y agrega lo nuevo · act = solo actualiza lo que ya está · add = solo agrega lo que no está · rango/todo = reemplazo */
+  const COMPARA = ['ambos', 'act', 'add'];
   async function cargarVT(tp, rows, modo, say, A, extra) {
     const tabla = tp === 'vis' ? 'visitas' : 'tareas';
     const { data, desc } = tp === 'vis' ? mapVis(rows, A) : mapTar(rows, A, extra.re, extra.regCli);
     if (!data.length) throw new Error('No hay filas válidas en el archivo.');
     const ds = data.map((x) => x.fecha).sort(), desde = ds[0], hasta = ds[ds.length - 1];
-    const res = { tp, filas: data.length, descartadas: desc, desde, hasta, nuevas: 0, actualizadas: 0, iguales: 0, trans: {}, motivoEfectivas: 0, borradas: 0, modo };
+    const res = { tp, filas: data.length, descartadas: desc, desde, hasta, nuevas: 0, actualizadas: 0, iguales: 0, trans: {}, motivoEfectivas: 0, borradas: 0, omitidas: 0, modo };
     if (modo === 'rango') res.borradas = await borrarRango(tabla, desde, hasta, say);
     if (modo === 'todo') {
       const est = (await sb.from(tabla).select('fecha').order('fecha').limit(1)).data, ult = (await sb.from(tabla).select('fecha').order('fecha', { ascending: false }).limit(1)).data;
@@ -193,13 +195,14 @@
     }
     const sz = 1000;
     for (let i = 0; i < data.length; i += sz) {
-      const lote = data.slice(i, i + sz); say(`${modo === 'actualizar' ? 'Comparando' : 'Cargando'} ${NOMBRE[tp].toLowerCase()}: ${Math.min(i + sz, data.length)} de ${data.length}…`);
-      if (modo !== 'actualizar') { const { error } = await sb.from(tabla).upsert(lote, { onConflict: 'id' }); if (error) throw error; res.nuevas += lote.length; continue; }
+      const lote = data.slice(i, i + sz); say(`${COMPARA.includes(modo) ? 'Comparando' : 'Cargando'} ${NOMBRE[tp].toLowerCase()}: ${Math.min(i + sz, data.length)} de ${data.length}…`);
+      if (!COMPARA.includes(modo)) { const { error } = await sb.from(tabla).upsert(lote, { onConflict: 'id' }); if (error) throw error; res.nuevas += lote.length; continue; }
       const ex = {};
       for (const ids of chunks(lote.map((x) => x.id), 300)) { const { data: e, error } = await sb.from(tabla).select('*').in('id', ids); if (error) throw error; e.forEach((x) => (ex[x.id] = x)); }
       const cambios = [], aE = [];
       lote.forEach((n) => {
-        const o = ex[n.id]; if (!o) { cambios.push(n); res.nuevas++; return; }
+        const o = ex[n.id]; if (!o) { if (modo === 'act') { res.omitidas++; return; } cambios.push(n); res.nuevas++; return; }
+        if (modo === 'add') { res.iguales++; return; }
         const m = { ...n }; DERIV[tabla].forEach((c) => { if (m[c] === '' || m[c] == null) m[c] = o[c]; });
         const dif = COMP[tabla].some((c) => !eq(o[c], m[c])) || !jeq(o.detalle, m.detalle);
         if (!dif) { res.iguales++; return; }
@@ -213,7 +216,7 @@
   }
 
   /* ---------- rutero (acepta el maestro SAP, el rutero del BI y el informe de punto de venta) ---------- */
-  async function cargarRutero(rows, say, opcion) {
+  async function cargarRutero(rows, say, opcion, modo) {
     const first = (r, names) => { for (const n of names) { const v = r[key(n)]; if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim(); } return ''; };
     const nuevo = {}, estCol = {}, gps = {}; let desc = 0;
     rows.forEach((r) => {
@@ -232,17 +235,19 @@
     const cods = Object.keys(nuevo); if (!cods.length) throw new Error('No encontré filas válidas en el rutero (el código debe ser numérico).');
     say('Leyendo rutero actual…');
     const act = {}; (await CN.fetchPar((o) => sb.from('rutero').select('*', o).order('codigo'))).forEach((x) => (act[x.codigo] = x));
-    const out = []; let nuevos = 0, actualizados = 0;
+    const ok = (c) => (modo === 'add' ? !act[c] : modo === 'act' ? !!act[c] : true);   // qué PDV puede tocar este modo
+    const out = []; let nuevos = 0, actualizados = 0, omit = 0, borrados = 0;
     cods.forEach((c) => {
       const n = nuevo[c], o = act[c]; const m = { ...(o || {}) };
       Object.keys(n).forEach((k) => { if (n[k] !== '' && n[k] != null) m[k] = n[k]; });   // lo nuevo pisa solo lo que trae con valor
       m.codigo = c; Object.keys(n).forEach((k) => { if (m[k] === undefined) m[k] = null; });
       if (m.activo == null) m.activo = true; if (m.estado_manual == null) m.estado_manual = false;   // los PDV nuevos entran activos (la columna no admite vacío)
-      if (!o) { nuevos++; out.push(m); } else if (Object.keys(n).some((k) => (m[k] || '') !== (o[k] || ''))) { actualizados++; out.push(m); }
+      if (!o) { if (modo === 'act') { omit++; return; } nuevos++; out.push(m); } else if (modo === 'add') { return; } else if (Object.keys(n).some((k) => (m[k] || '') !== (o[k] || ''))) { actualizados++; out.push(m); }
     });
     for (let i = 0; i < out.length; i += 1000) { say(`Guardando rutero: ${Math.min(i + 1000, out.length)} de ${out.length}…`); const { error } = await sb.from('rutero').upsert(out.slice(i, i + 1000), { onConflict: 'codigo' }); if (error) throw error; }
+    if (modo === 'todo') { const faltan = Object.keys(act).filter((c) => !nuevo[c]); for (let i = 0; i < faltan.length; i += 300) { say(`Quitando del rutero los PDV que no vienen: ${Math.min(i + 300, faltan.length)} de ${faltan.length}…`); const { error } = await sb.from('rutero').delete().in('codigo', faltan.slice(i, i + 300)); if (error) throw error; } borrados = faltan.length; }
     /* ubicación (latitud / longitud) del rutero: llena a los PDV sin ubicación y refresca las que vinieron del rutero; las puestas a mano no se tocan */
-    let gpsN = 0, gpsMano = 0; const gc = Object.keys(gps);
+    let gpsN = 0, gpsMano = 0; const gc = Object.keys(gps).filter(ok);
     if (gc.length) {
       say('Guardando ubicaciones del rutero…'); const U = {}; (await CN.fetchPar((o) => sb.from('ubicaciones').select('codigo,lat,lng,origen', o).order('codigo'))).forEach((x) => (U[x.codigo] = x)); const ub = [];
       gc.forEach((c) => { const u = U[c], [la, lo] = gps[c]; if (!u) ub.push({ codigo: c, lat: la, lng: lo, origen: 'rutero', fecha: new Date().toISOString() }); else if (u.origen === 'rutero') { if (u.lat !== la || u.lng !== lo) ub.push({ codigo: c, lat: la, lng: lo, origen: 'rutero', fecha: new Date().toISOString() }); } else if (u.lat !== la || u.lng !== lo) gpsMano++; });
@@ -250,7 +255,7 @@
     }
     /* activos / inactivos según este rutero: columna Estado/Activo por fila y, si se pide, «rutero completo» (los que no vienen quedan inactivos) */
     const hoy = new Date().toISOString().slice(0, 10), nota = 'Según rutero del ' + hoy.split('-').reverse().join('/'), ponActivo = new Set(), ponInactivo = new Set();
-    cods.forEach((cd) => { if (estCol[cd] === true) ponActivo.add(cd); else if (estCol[cd] === false) ponInactivo.add(cd); else if (opcion === 'completo') ponActivo.add(cd); });
+    cods.filter(ok).forEach((cd) => { if (estCol[cd] === true) ponActivo.add(cd); else if (estCol[cd] === false) ponInactivo.add(cd); else if (opcion === 'completo') ponActivo.add(cd); });
     if (opcion === 'completo') Object.keys(act).forEach((cd) => { if (!nuevo[cd]) ponInactivo.add(cd); });
     const activados = [...ponActivo].filter((cd) => !act[cd] || act[cd].activo === false).length, inactivados = [...ponInactivo].filter((cd) => !act[cd] || act[cd].activo !== false).length;
     for (const [conj, val] of [[ponActivo, true], [ponInactivo, false]]) {
@@ -258,7 +263,7 @@
         const { error } = await sb.from('rutero').update({ activo: val, estado_manual: true, inactivo_desde: val ? null : hoy, estado_motivo: nota, estado_actualizado: new Date().toISOString() }).in('codigo', part); if (error) throw error; }
     }
     const estadoTxt = (ponActivo.size || ponInactivo.size) ? `Según el rutero: ${inactivados} PDV pasaron a inactivos y ${activados} a activos${opcion === 'completo' ? ' (rutero completo: los que no vienen quedan inactivos)' : ' (columna Estado del archivo)'}.` : '';
-    return { tp: 'rut', filas: cods.length, descartadas: desc, nuevas: nuevos, actualizadas: actualizados, iguales: cods.length - nuevos - actualizados, estadoTxt: [estadoTxt, gc.length ? `Ubicaciones: ${gc.length} con latitud y longitud en el archivo; ${gpsN} guardadas o actualizadas${gpsMano ? `; ${gpsMano} no se cambiaron porque ya tienen ubicación puesta a mano` : ''}.` : ''].filter(Boolean).join(' ') };
+    return { tp: 'rut', filas: cods.length, descartadas: desc, nuevas: nuevos, actualizadas: actualizados, iguales: cods.length - nuevos - actualizados - omit, omitidas: omit, borradas: borrados, estadoTxt: [estadoTxt, gc.length ? `Ubicaciones: ${gc.length} con latitud y longitud en el archivo; ${gpsN} guardadas o actualizadas${gpsMano ? `; ${gpsMano} no se cambiaron porque ya tienen ubicación puesta a mano` : ''}.` : ''].filter(Boolean).join(' ') };
   }
 
   /* aplica el supervisor de cada ECM a las bases ya cargadas, de a un ECM por consulta (una sola consulta para todos superaba el tiempo de Supabase) */
@@ -331,7 +336,7 @@
     if (r.tp === 'enl') return `<p><b>${NOMBRE.enl}</b>: ${fN(r.registros)} visitas no efectivas con enlaces · ${fN(r.coinciden)} filas coinciden (${fN(r.porNombre)} por parecido de nombre) · ${fN(r.efectivas)} eran de visitas efectivas (omitidas) · ${fN(r.sinMatch)} sin visita correspondiente${r.ejemplos.length ? `<br><span class="note">Cruces por nombre: ${esc(r.ejemplos.join(' · '))}</span>` : ''}</p>`;
     if (r.node) return `<div class="nodo" data-n="${RES.indexOf(r)}"><b>${esc(NOMBRE[r.tp])}</b>: </div>`;
     if (r.texto) return `<p><b>${esc(NOMBRE[r.tp] || r.tp)}</b>: ${esc(r.texto)}</p>`;
-    return `<p><b>${esc(NOMBRE[r.tp])}</b>${r.desde ? ` (${r.desde} → ${r.hasta})` : ''}: ${fN(r.nuevas)} nuevas · ${fN(r.actualizadas)} actualizadas · ${fN(r.iguales)} sin cambios${r.borradas ? ` · ${fN(r.borradas)} borradas` : ''}${r.descartadas ? ` · ${fN(r.descartadas)} filas omitidas` : ''}
+    return `<p><b>${esc(NOMBRE[r.tp])}</b>${r.desde ? ` (${r.desde} → ${r.hasta})` : ''}: ${fN(r.nuevas)} nuevas · ${fN(r.actualizadas)} actualizadas · ${fN(r.iguales)} sin cambios${r.borradas ? ` · ${fN(r.borradas)} borradas` : ''}${r.omitidas ? ` · ${fN(r.omitidas)} nuevas sin agregar (modo «Solo actualizar»)` : ''}${r.descartadas ? ` · ${fN(r.descartadas)} filas omitidas` : ''}
       ${tr.length ? `<br>Cambios de estado: ${tr.map(([k, n]) => { const [a, b] = k.split('>'); return `${fN(n)} de ${L(a)} → ${L(b)}`; }).join(' · ')}` : ''}
       ${r.motivoEfectivas ? `<br>${fN(r.motivoEfectivas)} ya tenían motivo y ahora son efectivas: el motivo se conserva, pero ya no cuenta.` : ''}${r.propagado ? `<br><span class="note">Supervisor aplicado en: ${Object.entries(r.propagado).map(([k, v]) => `${k} ${fN(v)}`).join(' · ')}</span>` : ''}</p>`;
   }
@@ -350,13 +355,13 @@
     const m = $('#main');
     const lista = CARGA.map((c, i) => c.err ? `<div class="card" style="border-color:var(--bad)">${esc(c.err)}</div>` :
       `<div class="card"><div class="bar" style="margin:0"><h3 style="flex:1">${NOMBRE[c.tp]} · ${esc(c.file.name)}</h3><button data-q="${i}">Quitar</button></div><p class="note">${fN(c.rows.length)} filas${c.falta.length ? `<br><b style="color:var(--bad)">Faltan columnas (quedarán vacías): ${esc(c.falta.join(', '))}</b>` : ''}</p></div>`).join('');
-    const hayVT = CARGA.some((c) => c.tp === 'vis' || c.tp === 'tar');
+    const hayVT = CARGA.some((c) => c.tp === 'vis' || c.tp === 'tar'), hayRut = CARGA.some((c) => !c.err && c.tp === 'rut');
     m.innerHTML = `<div id="est">Cargando estado…</div>
     ${ERRCARGA ? `<div class="card" role="alert" style="border-left:4px solid var(--bad)"><h3 style="color:var(--bad)">La carga se detuvo${ERRCARGA.paso ? ' en: ' + esc(ERRCARGA.paso) : ''}</h3><p>${esc(ERRCARGA.msg)}</p>${ERRCARGA.ayuda ? `<p class="note">${esc(ERRCARGA.ayuda)}</p>` : ''}<p class="note">Lo ya guardado queda guardado. Puedes volver a subir el mismo archivo: el modo «Actualizar» no duplica filas.</p></div>` : ''}
     ${RES.length ? `<div class="card" style="border-left:4px solid var(--ok)"><h3>Resultado de la última carga</h3>${RES.map(resumenHTML).join('')}</div>` : ''}
     <div class="card"><h2>Cargar archivos</h2><p class="note">Sube uno o varios Excel a la vez: la plataforma reconoce cada uno por sus encabezados (visitas, tareas, rutero, ECM, enlaces de fotos, espacios ganados, encuestas SOS/SOE o metas) y los carga en el orden correcto.</p>
       <div class="bar"><input type="file" id="fl" aria-label="Elegir archivos de Excel o CSV para cargar" accept=".xlsx,.xls,.csv" multiple></div><div id="lista">${lista}</div>
-      ${CARGA.some((c) => !c.err) ? `<div class="bar">${CARGA.some((c) => !c.err && c.tp === 'rut') ? `<label>Estado de los PDV al subir el rutero<select id="crut"><option value="auto">Normal: solo agrega y actualiza; respeta la columna Estado/Activo si el archivo la trae</option><option value="completo">Rutero completo: los PDV que no vienen pasan a inactivos y los que vienen a activos</option></select></label>` : ''}${hayVT ? `<label>Cómo cargar visitas y tareas<select id="cmod"><option value="actualizar">Actualizar cambios: edita lo que cambió y agrega lo nuevo (recomendado)</option><option value="rango">Reemplazar las fechas que trae el archivo (borra y vuelve a escribir)</option><option value="todo">Reemplazar toda la base</option></select></label>` : '<span class="note">Se actualiza por código (rutero) o por ECM (nombres y teléfonos); no se borra nada.</span>'}<button class="pri" id="go">Cargar ${CARGA.filter((c) => !c.err).length} archivo(s)</button></div>` : ''}
+      ${CARGA.some((c) => !c.err) ? `<div class="bar">${CARGA.some((c) => !c.err && c.tp === 'rut') ? `<label>Estado de los PDV al subir el rutero<select id="crut"><option value="auto">Normal: solo agrega y actualiza; respeta la columna Estado/Activo si el archivo la trae</option><option value="completo">Rutero completo: los PDV que no vienen pasan a inactivos y los que vienen a activos</option></select></label>` : ''}${hayVT || hayRut ? `<label>Cómo cargar<select id="cmod"><option value="ambos">Actualizar y agregar: actualiza lo que ya existe y agrega lo nuevo (recomendado)</option><option value="act">Solo actualizar: cambia lo que ya existe y no agrega nada nuevo</option><option value="add">Solo agregar: agrega lo que no está y no toca lo existente</option><option value="todo">Reemplazar: borra toda la data actual y la reemplaza por el archivo</option>${hayVT ? '<option value="rango">Reemplazar solo las fechas que trae el archivo</option>' : ''}</select></label>` : '<span class="note">Se actualiza por código (rutero) o por ECM (nombres y teléfonos); no se borra nada.</span>'}<button class="pri" id="go">Cargar ${CARGA.filter((c) => !c.err).length} archivo(s)</button></div>` : ''}
       <p class="note" id="msg"></p></div>
     <div class="card"><h3>Mantenimiento</h3><div class="bar" style="margin:0"><button id="sync">Completar ECM desde las bases</button><button id="prop">Aplicar supervisores de ECM a todas las bases</button></div><p class="note">«Completar» agrega a la tabla ECM los que aparecen en las bases (con el supervisor que traigan, si no tienen uno). «Aplicar» hace que la tabla ECM mande sobre el supervisor de cada archivo.</p></div>`;
     document.querySelectorAll('.nodo').forEach((d) => { const r = RES[+d.dataset.n]; if (r && r.node) d.appendChild(r.node); });
@@ -370,8 +375,8 @@
     const go = $('#go'); if (go) go.onclick = ejecutar;
   }
   async function ejecutar() {
-    const modo = ($('#cmod') || {}).value || 'actualizar'; const go = $('#go'), msg = $('#msg'), say = (t) => (msg.textContent = t);
-    if (modo === 'todo' && !confirm('Se borrará toda la base actual de visitas/tareas cargadas y se reemplazará. Las justificaciones se conservan. ¿Continuar?')) return;
+    const modo = ($('#cmod') || {}).value || 'ambos'; const go = $('#go'), msg = $('#msg'), say = (t) => (msg.textContent = t);
+    if (modo === 'todo' && !confirm('Se reemplazará toda la data: se borrará la base actual de visitas/tareas' + (CARGA.some((c) => !c.err && c.tp === 'rut') ? ' y los PDV del rutero que no vengan en el archivo' : '') + '. Las justificaciones se conservan. ¿Continuar?')) return;
     go.disabled = true; RES = []; ERRCARGA = null; let paso = '';
     const L = CARGA.filter((c) => !c.err), orden = ['ecm', 'rut', 'vis', 'tar', 'enl', 'gan', 'enc', 'meta', 'pre', 'pro', 'chk'];
     try {
@@ -380,7 +385,7 @@
       for (const tp of orden) for (const c of L.filter((x) => x.tp === tp)) {
         paso = `${NOMBRE[tp]} · ${c.file.name}`; say(`Procesando ${paso}…`); let r;
         if (tp === 'ecm') { r = await cargarEcm(c.rows, say); A = await apoyo(); }
-        else if (tp === 'rut') { r = await cargarRutero(c.rows, say, ($('#crut') || {}).value || 'auto'); A = await apoyo(); }
+        else if (tp === 'rut') { r = await cargarRutero(c.rows, say, ($('#crut') || {}).value || 'auto', ['act', 'add', 'todo'].includes(modo) ? modo : 'ambos'); A = await apoyo(); }
         else if (tp === 'vis') r = await cargarVT('vis', c.rows, modo, say, A);
         else if (tp === 'tar') {
           let re; try { re = new RegExp(S.cfg.frio_regex || 'FRIO|EQUIPO'); } catch (e) { re = /FRIO|EQUIPO/; }
