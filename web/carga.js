@@ -237,6 +237,7 @@
       const n = nuevo[c], o = act[c]; const m = { ...(o || {}) };
       Object.keys(n).forEach((k) => { if (n[k] !== '' && n[k] != null) m[k] = n[k]; });   // lo nuevo pisa solo lo que trae con valor
       m.codigo = c; Object.keys(n).forEach((k) => { if (m[k] === undefined) m[k] = null; });
+      if (m.activo == null) m.activo = true; if (m.estado_manual == null) m.estado_manual = false;   // los PDV nuevos entran activos (la columna no admite vacío)
       if (!o) { nuevos++; out.push(m); } else if (Object.keys(n).some((k) => (m[k] || '') !== (o[k] || ''))) { actualizados++; out.push(m); }
     });
     for (let i = 0; i < out.length; i += 1000) { say(`Guardando rutero: ${Math.min(i + 1000, out.length)} de ${out.length}…`); const { error } = await sb.from('rutero').upsert(out.slice(i, i + 1000), { onConflict: 'codigo' }); if (error) throw error; }
