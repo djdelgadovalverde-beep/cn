@@ -364,7 +364,7 @@
     };
     let dt; $('#q').oninput = () => { clearTimeout(dt); dt = setTimeout(() => { pgR = 0; load().catch(fail); }, 350); }; await load();
     $('#fe').onchange = (e) => { est = e.target.value; pgR = 0; load(); }; $('#fg').onchange = (e) => { gr = e.target.value; pgR = 0; load(); }; $('#fs').onchange = (e) => { sc = e.target.value; pgR = 0; load(); };
-    if ($('#rc')) $('#rc').onclick = async () => { const { data, error } = await sb.rpc('pdv_recalcular_estado'); if (error) return fail(error); if (CN.PLAN && CN.PLAN.invalidar) CN.PLAN.invalidar(); if (CN.invalidarShare) CN.invalidarShare(); toast(data && data.historial_suficiente === false ? `Aún no hay ${data.semanas} semanas de datos para decidir.` : `${data.desactivados} desactivados · ${data.reactivados} reactivados`); load(); };
+    if ($('#rc')) $('#rc').onclick = async () => { const { data, error } = await sb.rpc('pdv_recalcular_estado'); if (error) return fail(error); if (CN.PLAN && CN.PLAN.invalidar) CN.PLAN.invalidar(); if (CN.invalidarShare) CN.invalidarShare(); toast(((data && data.agregados) ? `${data.agregados} PDV nuevos agregados desde las bases · ` : '') + (data && data.historial_suficiente === false ? `Aún no hay ${data.semanas} semanas de datos para decidir activos o inactivos.` : `${data.desactivados} desactivados · ${data.reactivados} reactivados`)); load(); };
   };
 
   /* ======================= Catálogo de marcas ======================= */

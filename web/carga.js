@@ -404,7 +404,7 @@
       if (L.some((x) => ['rut', 'vis', 'tar', 'enc', 'gan'].includes(x.tp))) { /* el estado de los PDV sigue a los datos que se suben */
         say('Actualizando PDV activos / inactivos…'); const o = document.createElement('div');
         try { const { data, error } = await sb.rpc('pdv_recalcular_estado'); if (error) throw error;
-          o.textContent = data && data.ok === false ? 'Sin datos para calcular.' : !data.historial_suficiente ? `Aún no hay ${data.semanas} semanas de datos para decidir; ningún PDV cambió.` : `${data.desactivados} desactivados (sin datos en ${data.semanas} semanas) · ${data.reactivados} reactivados.`;
+          o.textContent = (data && data.agregados ? `${data.agregados} PDV nuevos agregados al rutero desde las bases · ` : '') + (data && data.ok === false ? 'Sin datos para calcular.' : !data.historial_suficiente ? `Aún no hay ${data.semanas} semanas de datos para decidir; ningún PDV cambió.` : `${data.desactivados} desactivados (sin datos en ${data.semanas} semanas) · ${data.reactivados} reactivados.`);
         } catch (e) { o.textContent = 'No se pudo actualizar (' + String((e && e.message) || e).slice(0, 120) + '). Puedes hacerlo en Rutero y ubicación → «Recalcular estado».'; }
         RES.push({ tp: 'pdv', node: o, filas: null }); if (CN.PLAN && CN.PLAN.invalidar) CN.PLAN.invalidar();
       }
