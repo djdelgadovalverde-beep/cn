@@ -18,7 +18,7 @@
   }
   /* abre el modal; devuelve true si se justificó algo. «contexto» solo cambia el texto de arriba. */
   CN.justInactivos = async function (contexto) {
-    let P; try { P = await pendientes(''); } catch (e) { return false; } if (!P) return false;
+    let P; try { P = await pendientes(''); } catch (e) { console.warn('inactivos', e); return false; } if (!P) return false;
     return new Promise((res) => {
       const m = document.createElement('div'); m.className = 'modal'; const tot = P.vis.length + P.tar.length;
       const mots = (S.motivos || []).filter((c) => c.activo && c.tipo === 'ambos'), def = '';
