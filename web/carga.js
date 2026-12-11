@@ -409,6 +409,7 @@
         RES.push({ tp: 'pdv', node: o, filas: null }); if (CN.PLAN && CN.PLAN.invalidar) CN.PLAN.invalidar();
       }
       CARGA = []; if (CN.invalidarAnalisis) CN.invalidarAnalisis(); if (CN.invalidarShare) CN.invalidarShare(); toast('Carga terminada');
+      if (L.some((x) => ['rut', 'vis', 'tar', 'enc', 'gan'].includes(x.tp)) && CN.justInactivos) { pintar(); try { await CN.justInactivos('Después de la carga:'); } catch (e) { /* no es crítico */ } }
     } catch (e) { console.error('Carga detenida en:', paso, e); const msg2 = String((e && (e.message || e.details || e.hint)) || e); ERRCARGA = { paso, msg: msg2 + (e && e.code ? ' (código ' + e.code + ')' : ''), ayuda: AYUDA(msg2 + ' ' + (e && e.code || '')) }; } finally { pintar(); }
   }
   VIEWS.carga = async function () { await pintar(); };

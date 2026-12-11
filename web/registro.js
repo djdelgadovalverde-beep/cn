@@ -20,6 +20,7 @@
     const [V, E, G, L] = await Promise.all([CN.cargarVT(tp, RG.from, RG.to), CN.fetchPar((o) => sb.from('evidencias').select('registro_id', o).eq('tipo', tp).order('id')),
       CN.fetchPar((o) => sb.from('gestion').select('registro_id,obs', o).eq('tipo', tp).order('registro_id')), tp === 'vis' ? CN.fetchPar((o) => sb.from('enlaces').select('visita_id', o).gte('fecha', RG.from).lte('fecha', RG.to).order('visita_id')) : Promise.resolve([])]);
     if (!REGLAS) REGLAS = (await sb.from('reglas_sugerencia').select('*')).data || [];
+    if (!INA) INA = new Set(((await CN.fetchPar((o) => sb.from('rutero').select('codigo', o).eq('activo', false).order('codigo'))) || []).map((x) => x.codigo));
     if (!UB) UB = Object.fromEntries(((await sb.from('ubicaciones').select('*')).data || []).map((u) => [u.codigo, u]));
     const EV = new Map(), GE = new Map(), LK = new Set(); E.forEach((x) => EV.set(x.registro_id, (EV.get(x.registro_id) || 0) + 1)); G.forEach((x) => GE.set(x.registro_id, x.obs || '')); L.forEach((x) => LK.add(x.visita_id));
     const R = V.R.filter((r) => r.c !== 'E'); R.forEach((r) => (ROWS[r.id] = r));
@@ -38,12 +39,13 @@
     return '<option value="">— Sin motivo —</option>' + Object.keys(g).sort((p, q) => (p === 'CN' ? 0 : p === 'SGF' ? 1 : 2) - (q === 'CN' ? 0 : q === 'SGF' ? 1 : 2)).map((r) => `<optgroup label="Responsable ${esc(r)}">${g[r].map((c) => `<option value="${esc(c.motivo)}" ${norm(c.motivo) === norm(cur) ? 'selected' : ''}>${esc(c.motivo)}</option>`).join('')}</optgroup>`).join(''); };
 
   /* ---------- sugerencias (reglas de la hoja + aprendizaje del historial) ---------- */
-  let LEARN = null;
+  let LEARN = null, INA = null;
   function sugerir(r) {
     if (r.sg !== undefined) return r.sg; const tp = tipoDe(r), t = norm((r.jus === 'SIN JUSTIFICACIÓN' ? '' : r.jus) + ' ' + (r.jtxt || '') + ' ' + (r.fotos || '')); let s = '';
     for (const x of REGLAS || []) if (t.includes(norm(x.palabra))) { const c = (S.motivos || []).find((m) => norm(m.motivo) === norm(x.motivo)); if (c && c.activo && aplicaA(c, tp)) { s = c.motivo; break; } }
     if (!s && r.jus && r.jus !== 'SIN JUSTIFICACIÓN') { if (!LEARN) { LEARN = {}; Object.values(DATA).forEach((d) => d.R.forEach((x) => { if (x.j && x.jus !== 'SIN JUSTIFICACIÓN') { const k = norm(x.jus).slice(0, 60); (LEARN[k] ||= {})[x.j.motivo] = ((LEARN[k] || {})[x.j.motivo] || 0) + 1; } })); }
       const o = LEARN[norm(r.jus).slice(0, 60)]; if (o) { let tot = 0, bm = '', bn = 0; for (const m in o) { tot += o[m]; if (o[m] > bn) { bn = o[m]; bm = m; } } if (tot >= 3 && bn / tot >= 0.7) { const c = (S.motivos || []).find((m) => norm(m.motivo) === norm(bm)); if (c && c.activo && aplicaA(c, tp)) s = c.motivo; } } }
+    if (!s && INA && INA.has(r.cli)) { const c = (S.motivos || []).find((m) => m.motivo === 'PDV INACTIVO'); if (c && c.activo && aplicaA(c, tp)) s = c.motivo; }
     return (r.sg = s);
   }
 
