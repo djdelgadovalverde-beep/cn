@@ -23,7 +23,7 @@
     return out;
   };
 
-  const NOMBRE = { vis: 'Visitas', tar: 'Tareas', rut: 'Rutero', ecm: 'ECM → supervisor', enl: 'Enlaces de fotos (Involves)', gan: 'Espacios ganados', enc: 'Encuestas SOS / SOE', meta: 'Metas', pdv: 'PDV activos / inactivos', pre: 'Precios del mes', pro: 'Plan promocional de precios', chk: 'Check-in de asesores' };
+  const NOMBRE = { vis: 'Visitas', tar: 'Tareas', rut: 'Rutero', ecm: 'ECM → supervisor', enl: 'Enlaces de fotos (Involves)', gan: 'Espacios ganados', enc: 'Encuestas SOS / SOE', meta: 'Metas', pdv: 'PDV activos / inactivos', pre: 'Precios del mes', pro: 'Plan promocional de precios', chk: 'Check-in de asesores', nov: 'Novedades del PDV (encuesta)' };
   const CATL = { vis: { P: 'Perdida', F: 'Fuera de rango', M: 'Menos de 2 min' }, tar: { M: 'Mal ejecutada', F: 'Justificada', P: 'Abierta' } };
   CN.CATL = CATL;
   const normReg = (v) => norm(v).replace(/^REGION\s+/, '').replace(/\s*KKAA.*$/, '');
@@ -65,6 +65,7 @@
     if (has('EMPLEADO') && has('TIPODECHECKIN') && has('HORADEENTRADA')) return 'chk';
     if (has('VISITDATE')) return 'vis';
     if (has('ESTADOTAREA')) return 'tar';
+    if (has('NOVEDADDELPUNTODEVENTA') && has('PERFILDELPDV')) return 'nov';   // encuesta «Novedades del punto de venta» de Involves
     if (has('PERFILDELPDV') && has('EMPLEADO')) return any(/CARASGANADAS|RUMASGANADAS/) ? 'gan' : 'enl';
     if (has('DESCRIPCIONPREGUNTA') && has('RESPUESTA') && has('CODIGOCLIENTE')) return 'enc';
     if (has('CLIENTESAP') && has('NOMBRECLIENTE3')) return 'rut';
@@ -212,6 +213,29 @@
       if (aE.length) for (const ids of chunks(aE, 300)) { const { data: j } = await sb.from('justificaciones').select('registro_id').eq('tipo', tp).in('registro_id', ids); res.motivoEfectivas += (j || []).length; }
       if (cambios.length) { const { error } = await sb.from(tabla).upsert(cambios, { onConflict: 'id' }); if (error) throw error; }
     }
+    return res;
+  }
+
+  /* ---------- novedades del punto de venta (encuesta de Involves): motivo sugerido, fotos y ubicación para «Asignar motivos» ---------- */
+  async function cargarNovedades(rows, say, modo) {
+    const g = (r, n) => { const v = r[key(n)]; return v === undefined || v === null ? '' : String(v).trim(); }, out = []; let desc = 0;
+    rows.forEach((r) => {
+      const id = Number(String(r[key('ID de la encuesta')] ?? '').replace(/\D/g, '')), raw = r[key('Fecha y hora de la encuesta')], f = toISO(raw);
+      if (!id || !f) { desc++; return; }
+      const fr = typeof raw === 'number' ? raw - Math.floor(raw) : 0, hh = Math.round(fr * 86400), hora = typeof raw === 'number' ? [Math.floor(hh / 3600), Math.floor(hh % 3600 / 60)].map((x) => String(x).padStart(2, '0')).join(':') : '';
+      out.push({ id_enc: id, fecha: f, hora, codigo: g(r, 'Perfil del PDV').replace(/\.0+$/, ''), pdv: g(r, 'PDV').slice(0, 160), cadena: g(r, 'Cadena').slice(0, 80), ecm: g(r, 'Empleado'), regional: g(r, 'Regional'),
+        novedad: g(r, 'NOVEDAD DEL PUNTO DE VENTA'), maps: g(r, 'UBICACIÓN DEL PDV EN GOOGLE MAPS (COPIAR ENLACE)').slice(0, 600), codigo_real: g(r, 'CÓDIGO DEL PDV REAL (CÓDIGO SAP)').replace(/\.0+$/, ''), nombre_real: g(r, 'NOMBRE DEL PDV REAL').slice(0, 160),
+        comentario: g(r, 'comentario respecto a la novedad').slice(0, 1000), fotos: g(r, 'Foto que cierra fuera de rango o dentro de rango o novedades').slice(0, 4000) });
+    });
+    if (!out.length) throw new Error('No encontré filas válidas en las novedades (falta el ID o la fecha de la encuesta).');
+    const uniq = {}; out.forEach((x) => (uniq[x.id_enc] = x)); const lista = Object.values(uniq), res = { tp: 'nov', filas: lista.length, descartadas: desc, nuevas: 0, actualizadas: 0, iguales: 0, omitidas: 0, borradas: 0 };
+    if (modo === 'todo') { const { error } = await sb.from('novedades').delete().gte('id_enc', 0); if (error) throw error; }
+    const ex = {}; if (modo !== 'todo') for (let i = 0; i < lista.length; i += 300) { const { data, error } = await sb.from('novedades').select('*').in('id_enc', lista.slice(i, i + 300).map((x) => x.id_enc)); if (error) throw error; (data || []).forEach((x) => (ex[x.id_enc] = x)); }
+    const cambios = []; lista.forEach((n) => { const o = ex[n.id_enc];
+      if (!o) { if (modo === 'act') res.omitidas++; else { cambios.push(n); res.nuevas++; } }
+      else if (modo === 'add') res.iguales++; else if (['fecha', 'hora', 'codigo', 'ecm', 'novedad', 'maps', 'codigo_real', 'nombre_real', 'comentario', 'fotos'].some((k) => String(o[k] || '') !== String(n[k] || ''))) { cambios.push(n); res.actualizadas++; } else res.iguales++; });
+    for (let i = 0; i < cambios.length; i += 500) { say(`Guardando novedades: ${Math.min(i + 500, cambios.length)} de ${cambios.length}…`); const { error } = await sb.from('novedades').upsert(cambios.slice(i, i + 500), { onConflict: 'id_enc' }); if (error) throw error; }
+    const ds = lista.map((x) => x.fecha).sort(); res.desde = ds[0]; res.hasta = ds[ds.length - 1]; if (CN.invalidarNov) CN.invalidarNov();
     return res;
   }
 
@@ -378,7 +402,7 @@
     const modo = ($('#cmod') || {}).value || 'ambos'; const go = $('#go'), msg = $('#msg'), say = (t) => (msg.textContent = t);
     if (modo === 'todo' && !confirm('Se reemplazará toda la data: se borrará la base actual de visitas/tareas' + (CARGA.some((c) => !c.err && c.tp === 'rut') ? ' y los PDV del rutero que no vengan en el archivo' : '') + '. Las justificaciones se conservan. ¿Continuar?')) return;
     go.disabled = true; RES = []; ERRCARGA = null; let paso = '';
-    const L = CARGA.filter((c) => !c.err), orden = ['ecm', 'rut', 'vis', 'tar', 'enl', 'gan', 'enc', 'meta', 'pre', 'pro', 'chk'];
+    const L = CARGA.filter((c) => !c.err), orden = ['ecm', 'rut', 'vis', 'tar', 'nov', 'enl', 'gan', 'enc', 'meta', 'pre', 'pro', 'chk'];
     try {
       const cfg = (await sb.from('config').select('*')).data || []; S.cfg = Object.fromEntries(cfg.map((r) => [r.clave, r.valor]));
       let A = await apoyo();
@@ -393,6 +417,7 @@
           for (const part of chunks(cods, 400)) { const { data } = await sb.rpc('regiones_clientes', { p_codigos: part }); (data || []).forEach((x) => (regCli[x.codigo] = x.region)); }
           r = await cargarVT('tar', c.rows, modo, say, A, { re, regCli });
         }
+        else if (tp === 'nov') r = await cargarNovedades(c.rows, say, ['act', 'add', 'todo'].includes(modo) ? modo : 'ambos');
         else if (tp === 'enl') r = await cargarEnlaces(c.rows, say);
         else if (tp === 'gan' || tp === 'enc') { const o = document.createElement('div'); await (tp === 'gan' ? CARGAS.ganancias : CARGAS.encuesta).run(c.file, o); r = { tp, node: o, filas: null }; }
         else if (tp === 'pre' || tp === 'pro' || tp === 'chk') { if (!CN.cargarPrecios) throw new Error('El módulo de precios no está disponible.'); r = await CN.cargarPrecios(tp, c.rows, c.orig, say); }

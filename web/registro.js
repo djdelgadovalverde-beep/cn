@@ -13,12 +13,31 @@
   const ECMI = () => Object.fromEntries((S.ecmMap || []).map((e) => [ecmNorm(e.ecm), [e.nombre || '', e.telefono || '']]));
   const ymd = (d) => String(d).slice(5, 10).split('-').reverse().join('/');
 
+  /* ---------- novedades del PDV (encuesta de Involves) ---------- */
+  let NV = null, NVK = '';
+  CN.invalidarNov = () => { NV = null; NVK = ''; Object.values(ROWS).forEach((r) => { delete r.nv; delete r.sg; }); };
+  const diasEntre = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 864e5);
+  const sinNov = (n) => /^SINNOVEDAD/.test(key(n.novedad));
+  function novDe(r) {   /* novedad del mismo PDV con fecha a ±2 días de la visita o tarea; prefiere la que sí trae novedad y la más cercana */
+    if (r.nv !== undefined) return r.nv; let best = null;
+    for (const n of (NV && NV[r.cli]) || []) { const df = diasEntre(n.fecha, r.d); if (df > 2) continue; if (!best || (sinNov(best) && !sinNov(n)) || (sinNov(best) === sinNov(n) && df < diasEntre(best.fecha, r.d))) best = n; }
+    return (r.nv = best);
+  }
+  const NOVMOT = (n) => { const k = key(n); const c = (S.motivos || []).find((m) => m.activo && (key(m.motivo) === k || (/DESLAVE/.test(k) && /DESLAVE/.test(key(m.motivo))))); return c ? c.motivo : ''; };
+  const urlsDe = (t) => String(t || '').match(/https?:\/\/[^\s,;]+/g) || [];
+  async function cargarNov() {
+    const k = RG.from + '|' + RG.to; if (NV && NVK === k) return; const dd = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+    try { const L = await CN.fetchPar((o) => sb.from('novedades').select('*', o).gte('fecha', dd(RG.from, -3)).lte('fecha', dd(RG.to, 3)).order('id_enc')); NV = {}; L.forEach((n) => (NV[n.codigo] ||= []).push(n)); }
+    catch (e) { console.warn('novedades', e); NV = {}; } NVK = k; Object.values(ROWS).forEach((r) => { delete r.nv; delete r.sg; });
+  }
+
   /* ---------- datos ---------- */
   async function cargar(tp, forzar) {
     const k = `${tp}|${RG.from}|${RG.to}`; if (DATA[tp] && DATA[tp].k === k && !forzar) return DATA[tp];
     if (forzar && CN.invalidarAnalisis) CN.invalidarAnalisis();
     const [V, E, G, L] = await Promise.all([CN.cargarVT(tp, RG.from, RG.to), CN.fetchPar((o) => sb.from('evidencias').select('registro_id', o).eq('tipo', tp).order('id')),
       CN.fetchPar((o) => sb.from('gestion').select('registro_id,obs', o).eq('tipo', tp).order('registro_id')), tp === 'vis' ? CN.fetchPar((o) => sb.from('enlaces').select('visita_id', o).gte('fecha', RG.from).lte('fecha', RG.to).order('visita_id')) : Promise.resolve([])]);
+    await cargarNov();
     if (!REGLAS) REGLAS = (await sb.from('reglas_sugerencia').select('*')).data || [];
     if (!UB) UB = Object.fromEntries(((await sb.from('ubicaciones').select('*')).data || []).map((u) => [u.codigo, u]));
     const EV = new Map(), GE = new Map(), LK = new Set(); E.forEach((x) => EV.set(x.registro_id, (EV.get(x.registro_id) || 0) + 1)); G.forEach((x) => GE.set(x.registro_id, x.obs || '')); L.forEach((x) => LK.add(x.visita_id));
@@ -29,7 +48,7 @@
   const cMot = (r) => (DIRTY[r.id] ? DIRTY[r.id].m : (r.j ? r.j.motivo : '')), cObs = (r) => (DIRTY[r.id] ? DIRTY[r.id].o : (r.j ? r.j.observacion || '' : ''));
   const respDe = (m) => { const c = (S.motivos || []).find((x) => norm(x.motivo) === norm(m)); return c ? c.responsable : ''; };
   const respRow = (r) => (DIRTY[r.id] ? respDe(DIRTY[r.id].m) : r.j ? r.j.responsable : '');
-  const conEv = (r) => { const d = DATA[tipoDe(r)]; return (d.EV.get(r.id) || 0) > 0 || d.LK.has(r.id) || /https?:\/\//i.test(cObs(r)); };
+  const conEv = (r) => { const d = DATA[tipoDe(r)]; return (d.EV.get(r.id) || 0) > 0 || d.LK.has(r.id) || /https?:\/\//i.test(cObs(r)) || !!((novDe(r) || {}).fotos); };
   const tipoDe = (r) => (r.id.startsWith('V|') ? 'vis' : 'tar');
   const estOf = (r) => (cMot(r) ? (conEv(r) ? 'jf' : 'js') : DATA[tipoDe(r)].GE.has(r.id) ? 'gest' : 'pend');
   const rb = (x) => (x ? `<span class="rb ${x === 'CN' || x === 'SGF' ? x : ''}">${esc(x)}</span>` : '<span class="mu">—</span>');
@@ -40,7 +59,7 @@
   /* ---------- sugerencias (reglas de la hoja + aprendizaje del historial) ---------- */
   let LEARN = null;
   function sugerir(r) {
-    if (r.sg !== undefined) return r.sg; const tp = tipoDe(r), t = norm((r.jus === 'SIN JUSTIFICACIÓN' ? '' : r.jus) + ' ' + (r.jtxt || '') + ' ' + (r.fotos || '')); let s = '';
+    if (r.sg !== undefined) return r.sg; { const nv = novDe(r); if (nv && !sinNov(nv)) { const m0 = NOVMOT(nv.novedad), c0 = (S.motivos || []).find((m) => m.motivo === m0); if (m0 && aplicaA(c0, tipoDe(r))) return (r.sg = m0); } } const tp = tipoDe(r), t = norm((r.jus === 'SIN JUSTIFICACIÓN' ? '' : r.jus) + ' ' + (r.jtxt || '') + ' ' + (r.fotos || '')); let s = '';
     for (const x of REGLAS || []) if (t.includes(norm(x.palabra))) { const c = (S.motivos || []).find((m) => norm(m.motivo) === norm(x.motivo)); if (c && c.activo && aplicaA(c, tp)) { s = c.motivo; break; } }
     if (!s && r.jus && r.jus !== 'SIN JUSTIFICACIÓN') { if (!LEARN) { LEARN = {}; Object.values(DATA).forEach((d) => d.R.forEach((x) => { if (x.j && x.jus !== 'SIN JUSTIFICACIÓN') { const k = norm(x.jus).slice(0, 60); (LEARN[k] ||= {})[x.j.motivo] = ((LEARN[k] || {})[x.j.motivo] || 0) + 1; } })); }
       const o = LEARN[norm(r.jus).slice(0, 60)]; if (o) { let tot = 0, bm = '', bn = 0; for (const m in o) { tot += o[m]; if (o[m] > bn) { bn = o[m]; bm = m; } } if (tot >= 3 && bn / tot >= 0.7) { const c = (S.motivos || []).find((m) => norm(m.motivo) === norm(bm)); if (c && c.activo && aplicaA(c, tp)) s = c.motivo; } } }
@@ -184,7 +203,7 @@
     const m = cMot(r), sg = !m && sugerir(r), d = !!DIRTY[r.id], d0 = D_(), I = ECMI()[r.ecm] || [], tel = waNum(I[1]), est = estOf(r), nev = d0.EV.get(r.id) || 0, u = UB[r.cli];
     return `<tr data-id="${esc(r.id)}" class="${d ? 'dirty' : ''}"><td><input type="checkbox" data-sel aria-label="Seleccionar ${esc(r.cn)} del ${r.d}" ${SEL.has(r.id) ? 'checked' : ''}></td><td>${r.d}${tp === 'vis' ? `<small>${r.min == null ? '—' : durTxt(r.min)}</small>` : ''}</td>
       <td><button type="button" class="qf" data-fecm="${esc(r.ecm)}" title="Ver solo este ECM · Supervisor: ${esc(r.sup)}">${esc(r.ecm)}</button>${tel ? `<button type="button" class="wa" data-wa1="${esc(r.id)}" title="Escribir por WhatsApp a ${esc(I[0] || r.ecm)} sobre este PDV">💬</button>` : ''}${I[0] ? `<small title="${esc(I[0])}">${esc(I[0])}</small>` : ''}</td>
-      <td><button type="button" class="qf" data-fcli="${esc(r.cli)}" title="Ver solo este cliente">${esc(r.cn)}</button>${u ? ` <a href="${CN.mapa(u.lat, u.lng)}" target="_blank" rel="noopener noreferrer" title="Ver ubicación">📍</a>${u.lat_nueva != null ? ` <a href="${CN.mapa(u.lat_nueva, u.lng_nueva)}" target="_blank" rel="noopener noreferrer" title="Ubicación nueva pendiente: a ${CN.distTxt(u.dist_m)} de la actual; se aplica cuando el PDV salga efectivo">⏳${CN.distTxt(u.dist_m)}</a>` : ''}` : ''}${esGeo(m) ? ` <button type="button" class="ubm" data-ub="${esc(r.cli)}">${u ? '✎ Editar coordenadas' : '📍 Agregar coordenadas'}</button>` : ''}<small>${esc(r.cli)}</small>${reiB(r)}</td>
+      <td><button type="button" class="qf" data-fcli="${esc(r.cli)}" title="Ver solo este cliente">${esc(r.cn)}</button>${u ? ` <a href="${CN.mapa(u.lat, u.lng)}" target="_blank" rel="noopener noreferrer" title="Ver ubicación">📍</a>${u.lat_nueva != null ? ` <a href="${CN.mapa(u.lat_nueva, u.lng_nueva)}" target="_blank" rel="noopener noreferrer" title="Ubicación nueva pendiente: a ${CN.distTxt(u.dist_m)} de la actual; se aplica cuando el PDV salga efectivo">⏳${CN.distTxt(u.dist_m)}</a>` : ''}` : ''}${esGeo(m) ? ` <button type="button" class="ubm" data-ub="${esc(r.cli)}">${u ? '✎ Editar coordenadas' : '📍 Agregar coordenadas'}</button>` : ''}<small>${esc(r.cli)}</small>${reiB(r)}${(() => { const nv = novDe(r); if (!nv) return ''; const ph = urlsDe(nv.fotos), mp = urlsDe(nv.maps)[0]; return `<br><small class="mu" title="${esc((nv.comentario || '') + ' · Encuesta ' + nv.fecha + ' · ' + (nv.ecm || ''))}">📝 ${esc(nv.novedad)}</small>${ph.map((x, i) => ` <a href="${esc(x)}" target="_blank" rel="noopener noreferrer" title="Foto de la novedad ${i + 1}">📷${ph.length > 1 ? i + 1 : ''}</a>`).join('')}${mp ? ` <a href="${esc(mp)}" target="_blank" rel="noopener noreferrer" title="Ubicación indicada por el ECM en la encuesta">🗺</a>` : ''}${nv.codigo_real ? `<br><small class="mu">PDV real: ${esc(nv.codigo_real)} ${esc(nv.nombre_real || '')}</small>` : ''}`; })()}</td>
       <td><span class="pill ${r.c}">${CATLX[tp][r.c]}</span></td>
       <td style="white-space:normal;max-width:240px">${tp === 'vis' ? esc(r.jus === 'SIN JUSTIFICACIÓN' ? (r.jtxt || '—') : r.jus + (r.jtxt ? ' · ' + r.jtxt : '')) : `${esc(r.task.slice(0, 70))}<br><small class="mu">${esc(r.pil)}${r.jus !== 'SIN JUSTIFICACIÓN' ? ' · ' + esc(r.jus) : ''}</small>`}</td>
       <td><select class="mot" data-mot aria-label="Motivo de ${esc(r.cn)} del ${r.d}">${motOpts(tp, m)}</select>${sg ? `<button type="button" class="sgb" data-sg="${esc(sg)}" title="Aplicar el motivo sugerido">💡 ${esc(sg.slice(0, 28))}</button>` : ''}</td>
@@ -215,7 +234,7 @@
   /* descarga en Excel lo que está filtrado (todas las páginas, no solo la visible) */
   async function exportarXls() {
     const tp = RG.tipo, d = D_(), L = regFil().sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.ecm.localeCompare(b.ecm))); if (!L.length) return toast('No hay registros con estos filtros.');
-    const I = ECMI(), head = ['Fecha', ...(tp === 'vis' ? ['Duración (min:seg)'] : []), tp === 'vis' ? 'BDR' : 'ECM', 'Nombre ECM', 'Supervisor', 'Código cliente', 'Cliente', 'Categoría', 'Estado', ...(tp === 'vis' ? ['Justificación escrita'] : ['Tarea', 'Pilar', 'Justificación de la tarea']), 'Motivo', 'Responsable', 'Observación', 'Fotos (cantidad)', 'Fotos (enlaces)', 'Enlaces de Involves', 'Ubicación (Google Maps)', 'GPS nuevo pendiente', 'Distancia al GPS nuevo', 'Gestión (WhatsApp)', 'Reincidente'];
+    const I = ECMI(), head = ['Fecha', ...(tp === 'vis' ? ['Duración (min:seg)'] : []), tp === 'vis' ? 'BDR' : 'ECM', 'Nombre ECM', 'Supervisor', 'Código cliente', 'Cliente', 'Categoría', 'Estado', ...(tp === 'vis' ? ['Justificación escrita'] : ['Tarea', 'Pilar', 'Justificación de la tarea']), 'Motivo', 'Responsable', 'Observación', 'Fotos (cantidad)', 'Fotos (enlaces)', 'Enlaces de Involves', 'Ubicación (Google Maps)', 'GPS nuevo pendiente', 'Distancia al GPS nuevo', 'Novedad (encuesta)', 'Comentario de la novedad', 'Fotos de la novedad', 'Ubicación indicada en la novedad', 'Código SAP real', 'Nombre del PDV real', 'Gestión (WhatsApp)', 'Reincidente'];
     toast('Preparando Excel con fotos, enlaces y ubicación…');
     const trozos = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; }, FT = new Map(), IV = new Map();
     try {
@@ -232,8 +251,8 @@
     const rows = L.map((r) => { const m = cMot(r), e = ESTL[estOf(r)], ub = UB[r.cli];
       return [r.d, ...(tp === 'vis' ? [durTxt(r.min)] : []), r.ecm, (I[r.ecm] || [])[0] || '', r.sup || '', r.cli, r.cn, CATLX[tp][r.c] || r.c, e,
         ...(tp === 'vis' ? [r.jus === 'SIN JUSTIFICACIÓN' ? (r.jtxt || '') : r.jus + (r.jtxt ? ' · ' + r.jtxt : '')] : [r.task || '', r.pil || '', r.jus && r.jus !== 'SIN JUSTIFICACIÓN' ? r.jus : '']),
-        m || '', respRow(r) || '', cObs(r) || '', d.EV.get(r.id) || 0, (FT.get(r.id) || []).join('\n'), (IV.get(r.id) || []).join('\n'), ub ? CN.mapa(ub.lat, ub.lng) : '', ub && ub.lat_nueva != null ? CN.mapa(ub.lat_nueva, ub.lng_nueva) : '', ub && ub.lat_nueva != null ? CN.distTxt(ub.dist_m) : '', d.GE.get(r.id) || '', isRei(r) ? 'Sí' : 'No']; });
-    const ws = XLSX.utils.aoa_to_sheet([head, ...rows]), wb = XLSX.utils.book_new(); ws['!cols'] = head.map((h) => ({ wch: /Tarea|Justificación|Observación|Cliente|enlaces|Involves|Maps/.test(h) ? 40 : 16 })); ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
+        m || '', respRow(r) || '', cObs(r) || '', d.EV.get(r.id) || 0, (FT.get(r.id) || []).join('\n'), (IV.get(r.id) || []).join('\n'), ub ? CN.mapa(ub.lat, ub.lng) : '', ub && ub.lat_nueva != null ? CN.mapa(ub.lat_nueva, ub.lng_nueva) : '', ub && ub.lat_nueva != null ? CN.distTxt(ub.dist_m) : '', ...((nv) => [nv ? nv.novedad : '', nv ? nv.comentario || '' : '', nv ? urlsDe(nv.fotos).join('\n') : '', nv ? (urlsDe(nv.maps).join('\n') || nv.maps || '') : '', nv ? nv.codigo_real || '' : '', nv ? nv.nombre_real || '' : ''])(novDe(r)), d.GE.get(r.id) || '', isRei(r) ? 'Sí' : 'No']; });
+    const ws = XLSX.utils.aoa_to_sheet([head, ...rows]), wb = XLSX.utils.book_new(); ws['!cols'] = head.map((h) => ({ wch: /Tarea|Justificación|Observación|Cliente|enlaces|Involves|Maps|novedad|Fotos|Comentario/.test(h) ? 40 : 16 })); ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
     XLSX.utils.book_append_sheet(wb, ws, tp === 'vis' ? 'Visitas' : 'Tareas'); XLSX.writeFile(wb, `asignar_motivos_${tp === 'vis' ? 'visitas' : 'tareas'}_${RG.from || 'inicio'}_${RG.to || 'hoy'}.xlsx`); toast(`Excel descargado: ${fN(rows.length)} registros`);
   }
   function vistaRei() {
