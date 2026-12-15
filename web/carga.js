@@ -234,7 +234,17 @@
     const cambios = []; lista.forEach((n) => { const o = ex[n.id_enc];
       if (!o) { if (modo === 'act') res.omitidas++; else { cambios.push(n); res.nuevas++; } }
       else if (modo === 'add') res.iguales++; else if (['fecha', 'hora', 'codigo', 'ecm', 'novedad', 'maps', 'codigo_real', 'nombre_real', 'comentario', 'fotos'].some((k) => String(o[k] || '') !== String(n[k] || ''))) { cambios.push(n); res.actualizadas++; } else res.iguales++; });
+    /* coordenadas del enlace de Google Maps que puso el ECM: directas si el enlace las trae; si es corto, se resuelven en el servidor */
+    cambios.forEach((n) => { const c = CN.coordsDe(n.maps); if (c) { n.lat = c[0]; n.lng = c[1]; } else { n.lat = null; n.lng = null; } });
+    const cortos = [...new Set(cambios.filter((n) => n.lat == null && /^https?:\/\//i.test(n.maps)).map((n) => (n.maps.match(/https?:\/\/\S+/) || [''])[0]).filter(Boolean))];
+    if (cortos.length) { const R = {}; for (let i = 0; i < cortos.length; i += 50) { say(`Leyendo ubicaciones de Google Maps: ${Math.min(i + 50, cortos.length)} de ${cortos.length}…`); try { const { data } = await sb.functions.invoke('resolver-maps', { body: { urls: cortos.slice(i, i + 50) } }); Object.assign(R, (data && data.coords) || {}); } catch (e) { /* sin coordenadas: queda el enlace */ } }
+      cambios.forEach((n) => { const u = (n.maps.match(/https?:\/\/\S+/) || [''])[0], c = R[u]; if (c) { n.lat = c[0]; n.lng = c[1]; } }); }
     for (let i = 0; i < cambios.length; i += 500) { say(`Guardando novedades: ${Math.min(i + 500, cambios.length)} de ${cambios.length}…`); const { error } = await sb.from('novedades').upsert(cambios.slice(i, i + 500), { onConflict: 'id_enc' }); if (error) throw error; }
+    /* «PDV mal geolocalizado» con ubicación del ECM: queda como GPS nuevo pendiente (no reemplaza al del rutero hasta que el PDV salga efectivo) */
+    let gpsNov = 0, sinCoord = 0; const geo = {}; cambios.filter((n) => /^PDVMALGEOLOCALIZADO/.test(key(n.novedad))).forEach((n) => { if (n.lat == null) sinCoord++; else if (n.codigo && (!geo[n.codigo] || geo[n.codigo].fecha < n.fecha)) geo[n.codigo] = n; });
+    const gc = Object.keys(geo); if (gc.length) { say('Registrando GPS nuevos de los PDV mal geolocalizados…'); const U = {}; for (let i = 0; i < gc.length; i += 300) { const { data } = await sb.from('ubicaciones').select('*').in('codigo', gc.slice(i, i + 300)); (data || []).forEach((u) => (U[u.codigo] = u)); }
+      for (const c of gc) { const n = geo[c], u = U[c]; if (u && u.lat != null && Math.abs(u.lat - n.lat) < 1e-6 && Math.abs(u.lng - n.lng) < 1e-6) continue; if (u && u.lat_nueva != null && Math.abs(u.lat_nueva - n.lat) < 1e-6 && Math.abs(u.lng_nueva - n.lng) < 1e-6) continue; try { await CN.ubGuardar(c, n.lat, n.lng, u); gpsNov++; } catch (e) { /* no es crítico */ } } }
+    res.estadoTxt = gc.length || sinCoord ? `Novedades «PDV mal geolocalizado»: ${gpsNov} GPS nuevos registrados como pendientes${sinCoord ? `; ${sinCoord} sin coordenadas legibles en el enlace (ábrelos desde Asignar motivos y pon el GPS a mano)` : ''}.` : '';
     const ds = lista.map((x) => x.fecha).sort(); res.desde = ds[0]; res.hasta = ds[ds.length - 1]; if (CN.invalidarNov) CN.invalidarNov();
     return res;
   }

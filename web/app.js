@@ -44,6 +44,10 @@ CN.sinOff = (rows) => (CN.ecmInact && CN.ecmInact.size ? rows.filter((x) => !CN.
 CN.distM = (a, b, c, d) => { const r = Math.PI / 180, h = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(h)); };
 CN.distTxt = (m) => (m == null ? '' : m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2).replace('.', ',') + ' km');
 CN.mapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
+/* coordenadas dentro de un texto o enlace de Google Maps (los enlaces cortos se resuelven aparte con la función resolver-maps) */
+CN.coordsDe = (t) => { let d = String(t || ''); try { d = decodeURIComponent(d); } catch (e) { /* % suelto */ }
+  for (const re of [/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/, /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/, /[?&](?:q|ll|query|center|destination)=(-?\d{1,2}\.\d+)[, ](-?\d{1,3}\.\d+)/, /\/place\/(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/, /^\s*(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)\s*$/]) { const m = d.match(re); if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) return [+m[1], +m[2]]; }
+  return null; };
 CN.ubGuardar = async (codigo, lat, lng, act) => {
   if (!act || act.lat == null) { const f = { codigo, lat, lng, fecha: new Date().toISOString(), origen: 'manual', lat_nueva: null, lng_nueva: null, nueva_fecha: null, dist_m: null }; const { error } = await sb.from('ubicaciones').upsert(f, { onConflict: 'codigo' }); if (error) throw error; return { ...(act || {}), ...f, aplicada: true }; }
   const f = { lat_nueva: lat, lng_nueva: lng, nueva_fecha: new Date().toISOString(), dist_m: CN.distM(act.lat, act.lng, lat, lng) }; const { error } = await sb.from('ubicaciones').update(f).eq('codigo', codigo); if (error) throw error; return { ...act, ...f, aplicada: false };
