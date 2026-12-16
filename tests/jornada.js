@@ -10,6 +10,5 @@ const srv = http.createServer((req, res) => { const f = path.join(WEB, req.url.s
   await p.waitForSelector('#jorBox'); console.log('KPIs:', (await p.$$eval('#jorBox .k', (a) => a.map((x) => x.innerText.replace(/\n/g, ' ')))).join(' | ')); console.log('tablas:', await p.$$eval('#pan .tw', (a) => a.map((x) => x.querySelectorAll('tbody tr').length)));
   await p.selectOption('#j_mos', 'tarde'); await p.waitForTimeout(500); console.log('solo tardíos:', (await p.$$eval('#jorBox .k', (a) => a[2].innerText.replace(/\n/g, ' '))));
   await p.fill('#j_lim', '08:00'); await p.dispatchEvent('#j_lim', 'change'); await p.waitForTimeout(500); console.log('lim 08:00:', await p.$$eval('#jorBox .k', (a) => a[2].innerText.replace(/\n/g, ' ')));
-  for (const f of ['inv', 'cmp']) { await p.selectOption('#j_fue', f); await p.waitForTimeout(700); console.log(f, '→', (await p.innerText('#pan')).slice(0, 160).replace(/\n/g, ' ')); }
   await p.screenshot({ path: path.join(__dirname, 'jor.png') });
   console.log('errores:', errs.length, errs.slice(0, 3)); await b.close(); srv.close(); })();

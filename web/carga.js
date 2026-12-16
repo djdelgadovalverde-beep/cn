@@ -63,7 +63,6 @@
     if (any(/^QUEPRECIOTIENE/) && has('CADENA') && has('PDV')) return 'pre';
     if (has('FECHA') && has('AHORA') && has('PROMOCIONAL')) return 'pro';
     if (has('EMPLEADO') && has('TIPODECHECKIN') && has('HORADEENTRADA')) return 'chk';
-    if (has('EMPLEADO') && has('FECHADELAVISITA') && (has('PRIMERCHECKINMANUAL') || has('CHECKINAUTOMATICO'))) return 'chk';
     if (has('VISITDATE')) return 'vis';
     if (has('ESTADOTAREA')) return 'tar';
     if (has('NOVEDADDELPUNTODEVENTA') && has('PERFILDELPDV')) return 'nov';   // encuesta «Novedades del punto de venta» de Involves
