@@ -3,12 +3,16 @@
    check-out válido) y eficiencia (tiempo dentro de los PDV ÷ jornada). Los check-in se cargan en «Cargar bases» (reporte de check-in de Involves). */
 (function () {
   const { n: fN, kpi, hbar, table } = VZ;
-  const J = { lim: '09:00', mostrar: 'todos', dia: '', ver: 'ecm' };
+  const J = { lim: '09:00', mostrar: 'todos', dia: '', fuente: 'efe' };
   const hm = (min) => String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
   const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : 540; };
   const malo = (e, s, sy) => sy || s < 0 || s < e || Math.floor(s / 60) === 1439;
   const unir = (v) => { const bl = []; v.slice().sort((a, b) => a[0] - b[0]).forEach(([e, s]) => { const l = bl[bl.length - 1]; if (l && e <= l[1]) l[1] = Math.max(l[1], s); else bl.push([e, s]); }); return bl; };
   const CACHE = { k: '', rows: null };
+
+  /* hora de inicio y fin de cada visita (FechaInicioVisita / FechaFinVisita de la efectividad de visitas) */
+  const segT = (t, d) => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(t || ''); return m && m[1] === d ? +m[2] * 3600 + +m[3] * 60 + +(m[4] || 0) : null; };
+  const crudo = (rs) => rs.filter((r) => r.ini).map((r) => { const e = segT(r.ini, r.d); if (e == null) return null; const f = segT(r.fin, r.d); return { fecha: r.d, ecm: r.ecm, region: r.reg === '—' ? '' : r.reg, ciudad: '', red: '', pdv: r.cli, ent: e, sal: f == null ? -1 : f, sys: 0 }; }).filter(Boolean);
 
   async function leer(from, to) {
     const k = from + '|' + to; if (CACHE.k === k && CACHE.rows) return CACHE.rows;
@@ -57,13 +61,33 @@
     CN.jorInvalidar(); return L.length;
   };
 
+
+  /* comparación: efectividad de visitas vs check-in de Involves, por ECM y día */
+  function comparar(efe, inv, lim, fuenteSel, X) {
+    const A = new Map(armar(efe, lim).map((r) => [r.fecha + '|' + r.ecm, r])), B = new Map(armar(inv, lim).map((r) => [r.fecha + '|' + r.ecm, r]));
+    const ks = [...new Set([...A.keys(), ...B.keys()])].sort(), avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+    const F = ks.map((k) => { const a = A.get(k), b = B.get(k), r = a || b; const dif = a && b && a.ent != null && b.ent != null ? Math.round((a.ent - b.ent) / 60) : null; return { fecha: r.fecha, ecm: r.ecm, a, b, dif, def: a && b && a.ef != null && b.ef != null ? a.ef - b.ef : null }; });
+    const amb = F.filter((x) => x.a && x.b && x.dif != null), solA = F.filter((x) => x.a && !x.b).length, solB = F.filter((x) => x.b && !x.a).length, ok = amb.filter((x) => Math.abs(x.dif) <= 5).length, defs = F.filter((x) => x.def != null);
+    const hh = (r) => (r && r.ing != null ? hm(r.ing) : '—'), v = (x) => (x == null ? '—' : x);
+    const bad = [...amb].sort((p, q) => Math.abs(q.dif) - Math.abs(p.dif));
+    setTimeout(() => { const x = document.getElementById('j_xl'); if (x) x.onclick = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Fecha', 'ECM', 'Ingreso efectividad', 'Ingreso Involves', 'Diferencia (min)', 'Salida efectividad', 'Salida Involves', 'Jornada efectividad (h)', 'Jornada Involves (h)', 'Eficiencia efectividad %', 'Eficiencia Involves %', 'Diferencia eficiencia (pts)'], ...F.map((x) => [x.fecha, x.ecm, hh(x.a), hh(x.b), x.dif == null ? '' : x.dif, (x.a && x.a.salida) || '', (x.b && x.b.salida) || '', x.a && x.a.jornada != null ? x.a.jornada : '', x.b && x.b.jornada != null ? x.b.jornada : '', x.a && x.a.ef != null ? x.a.ef : '', x.b && x.b.ef != null ? x.b.ef : '', x.def == null ? '' : x.def])]), 'Comparación'); XLSX.writeFile(wb, `ingreso_efectividad_vs_involves_${X.S.from}_${X.S.to}.xlsx`); }; }, 0);
+    return `<div class="bar" style="margin-bottom:10px">${fuenteSel}<label>Límite de ingreso<input type="time" id="j_lim" value="${esc(J.lim)}"></label><button type="button" id="j_xl">Excel</button></div>
+    <div class="kp">${kpi('ECM-día en las dos fuentes', fN(amb.length), 'se pueden comparar', 'var(--s1)')}${kpi('Ingreso coincide (±5 min)', amb.length ? Math.round((100 * ok) / amb.length) + '%' : '—', `${fN(ok)} de ${fN(amb.length)}`, 'var(--cE)')}${kpi('Diferencia media de ingreso', amb.length ? Math.round(avg(amb.map((x) => Math.abs(x.dif)))) + ' min' : '—', 'efectividad − Involves, en valor absoluto', 'var(--cF)')}${kpi('Diferencia de eficiencia', defs.length ? Math.round(avg(defs.map((x) => Math.abs(x.def)))) + ' pts' : '—', 'promedio en valor absoluto', 'var(--cF)')}${kpi('Solo en efectividad', fN(solA), 'sin check-in de Involves ese día', 'var(--mut)')}${kpi('Solo en Involves', fN(solB), 'sin hora de visita en la efectividad', 'var(--mut)')}</div>
+    <div class="card"><h3>Comparación por ECM y día <small class="mu">(ordenado por la mayor diferencia de ingreso)</small></h3>${table([{ h: 'Fecha' }, { h: 'ECM' }, { h: 'Ingreso efectividad' }, { h: 'Ingreso Involves' }, { h: 'Dif. (min)', n: 1 }, { h: 'Salida efect.' }, { h: 'Salida Involves' }, { h: 'Jornada efect. (h)', n: 1 }, { h: 'Jornada Involves (h)', n: 1 }, { h: 'Eficiencia efect.', n: 1 }, { h: 'Eficiencia Involves', n: 1 }], [...bad, ...F.filter((x) => x.dif == null)].map((x) => ({ c: [x.fecha, esc(x.ecm), hh(x.a), hh(x.b), x.dif == null ? '—' : `<b style="color:${Math.abs(x.dif) <= 5 ? 'var(--cE)' : 'var(--cP)'}">${x.dif > 0 ? '+' : ''}${x.dif}</b>`, v(x.a && x.a.salida), v(x.b && x.b.salida), v(x.a && x.a.jornada), v(x.b && x.b.jornada), x.a && x.a.ef != null ? x.a.ef + '%' : '—', x.b && x.b.ef != null ? x.b.ef + '%' : '—'], s: [x.fecha, x.ecm, x.a && x.a.ent || 0, x.b && x.b.ent || 0, x.dif == null ? 0 : x.dif, '', '', x.a && x.a.jornada || 0, x.b && x.b.jornada || 0, x.a && x.a.ef || 0, x.b && x.b.ef || 0] })), { name: 'comparacion_ingreso', ps: 20 })}</div>`;
+  }
+
   async function jor(tp, X, rs) {
-    const lim = toMin(J.lim), raw = await leer(X.S.from, X.S.to), s = X.S;
-    if (!raw.length) return '<div class="card"><h3>Ingreso y jornada</h3><p class="note">No hay check-in cargados en este periodo. El administrador los sube en <b>Cargar bases</b> con el reporte de check-in de Involves (columnas Empleado, fecha del itinerario, hora de entrada y de salida, punto de venta).</p></div>';
-    /* dimensiones (región, supervisor, ECM) a partir de las visitas del periodo */
+    const lim = toMin(J.lim), s = X.S, efe = crudo(rs);
     const dim = {}; (X.O || X.D.R).forEach((r) => { dim[r.ecm] = r; });
     const pasa = (e, reg, sup) => { const r = dim[e]; return (!s.reg.length || s.reg.includes(r ? r.reg : reg)) && (!s.ger.length || (r && s.ger.includes(r.ger))) && (!s.sup.length || s.sup.includes(r ? r.sup : sup)) && (!s.ecm.length || s.ecm.includes(e)); };
-    const base = armar(raw.filter((r) => pasa(r.ecm, r.region, r.supervisor)), lim);
+    const inv = J.fuente === 'efe' ? [] : (await leer(X.S.from, X.S.to)).filter((r) => pasa(r.ecm, r.region, r.supervisor));
+    const FU = [['efe', 'Efectividad de visitas'], ['inv', 'Check-in de Involves'], ['cmp', 'Comparar las dos']];
+    setTimeout(() => { const f = document.getElementById('j_fue'); if (f) f.onchange = () => { J.fuente = f.value; X.draw(); }; const l = document.getElementById('j_lim'); if (J.fuente === 'cmp' && l) l.onchange = () => { J.lim = l.value || '09:00'; X.draw(); }; }, 0);
+    const fuenteSel = `<label>Fuente<select id="j_fue">${FU.map(([v, t]) => `<option value="${v}" ${v === J.fuente ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+    if (J.fuente === 'cmp') return comparar(efe, inv, lim, fuenteSel, X);
+    const raw = J.fuente === 'inv' ? inv : efe;
+    if (!raw.length) return `<div class="bar" style="margin-bottom:10px">${fuenteSel}</div><div class="card"><h3>Ingreso y jornada</h3><p class="note">${J.fuente === 'inv' ? 'No hay check-in de Involves cargados en este periodo. Se suben en <b>Cargar bases</b> con el reporte de check-in.' : 'Las visitas de este periodo no traen hora de inicio y fin (FechaInicioVisita y FechaFinVisita).'}</p></div>`;
+    const base = armar(raw, lim);
     /* ECM-día con visitas pero sin ningún check-in */
     const tiene = new Set(base.map((r) => r.fecha + '|' + r.ecm)), sin = new Map(); rs.forEach((r) => { const k = r.d + '|' + r.ecm; if (!tiene.has(k) && !sin.has(k)) sin.set(k, { fecha: r.d, ecm: r.ecm, region: r.reg, ciudad: '', visitas: 0, con: 0, ing: null, atraso: null, estado: 'Sin check-in', ef: null, nota: 'No registró ningún check-in', bloques: [], lista: [] }); });
     const todos = [...base, ...sin.values()], dias = [...new Set(todos.map((r) => r.fecha))].sort();
@@ -89,7 +113,7 @@
       const a = document.getElementById('j_cp'); if (a) a.onclick = () => img(false).catch((e) => toast('No se pudo copiar: ' + (e.message || e)));
       const b = document.getElementById('j_dl'); if (b) b.onclick = () => img(true).catch((e) => toast('No se pudo generar: ' + (e.message || e)));
     }, 0);
-    return `<div class="bar" style="margin-bottom:10px">${`<label>Límite de ingreso<input type="time" id="j_lim" value="${esc(J.lim)}"></label>`}${sel('j_mos', 'Mostrar', [['todos', 'Todos'], ['tarde', 'Solo tardíos'], ['tiempo', 'Solo a tiempo'], ['sin', 'Sin check-in']], J.mostrar)}${sel('j_dia', 'Día', [['', 'Todos los días'], ...dias.map((d) => [d, d])], J.dia)}<button type="button" class="pri" id="j_cp">📋 Copiar imagen</button><button type="button" id="j_dl">⬇ PNG</button><button type="button" id="j_xl">Excel</button></div>
+    return `<div class="bar" style="margin-bottom:10px">${fuenteSel}${`<label>Límite de ingreso<input type="time" id="j_lim" value="${esc(J.lim)}"></label>`}${sel('j_mos', 'Mostrar', [['todos', 'Todos'], ['tarde', 'Solo tardíos'], ['tiempo', 'Solo a tiempo'], ['sin', 'Sin check-in']], J.mostrar)}${sel('j_dia', 'Día', [['', 'Todos los días'], ...dias.map((d) => [d, d])], J.dia)}<button type="button" class="pri" id="j_cp">📋 Copiar imagen</button><button type="button" id="j_dl">⬇ PNG</button><button type="button" id="j_xl">Excel</button></div>
     <div id="jorBox"><div class="kp">${kpi('Jornadas con check-in', fN(conC.length), 'ECM-día', 'var(--s1)')}${kpi('A tiempo', fN(conC.length - tard.length), `${pct(conC.length - tard.length, conC.length)} · hasta las ${esc(J.lim)}`, 'var(--cE)')}${kpi('Tardíos', fN(tard.length), `${pct(tard.length, conC.length)} · después de las ${esc(J.lim)}`, 'var(--cP)')}${kpi('Atraso promedio', tard.length ? Math.round(avg(tard.map((r) => r.atraso))) + ' min' : '—', 'solo de los tardíos', 'var(--cF)')}${kpi('Eficiencia promedio', efs.length ? Math.round(avg(efs.map((r) => r.ef))) + '%' : '—', `${fN(efs.length)} jornadas calculables`, 'var(--s1)')}${kpi('Sin check-in', fN(vis.filter((r) => r.ing == null).length), 'ECM-día con visitas y sin ingreso', 'var(--mut)')}</div>
     <div class="g2"><div class="card"><h3>Ingresos por día</h3>${VZ.vstack(porDia.map((x) => lbl(x.d)), [{ n: 'A tiempo', c: 'var(--cE)', d: porDia.map((x) => x.ok) }, { n: 'Tardío', c: 'var(--cP)', d: porDia.map((x) => x.tar) }])}</div>
     <div class="card"><h3>Eficiencia de jornada por día</h3>${VZ.line(porDia.map((x) => lbl(x.d)), [{ n: 'Eficiencia %', c: 'var(--s1)', d: porDia.map((x) => (x.ef == null ? null : Math.round(x.ef))) }], { ymax: 100, pct: true })}</div></div>
