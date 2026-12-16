@@ -66,6 +66,8 @@
     return { tp: 'pro', filas: rows.length, texto: `${L.length.toLocaleString('es-EC')} precios promocionales (${fs[0]} → ${fs[fs.length - 1]})${desc ? ' · ' + desc + ' filas omitidas' : ''}` };
   }
   async function cargarChk(rows, say) {
+    let hist = 0; if (CN.cargarCheckins) hist = await CN.cargarCheckins(rows, say);
+    if (!rows.some((r) => r.HORADEENTRADA != null && r.HORADEENTRADA !== '')) return { tp: 'chk', filas: rows.length, texto: `${hist.toLocaleString('es-EC')} check-in guardados para Ingreso y jornada` };
     const ts = (v) => { if (v == null || v === '') return 0; if (v instanceof Date) return Math.round(v.getTime() / 60000); if (typeof v === 'number') return Math.round(v * 1440); const d = new Date(String(v).replace(' ', 'T')); return isNaN(d) ? 0 : Math.round(d.getTime() / 60000); };
     const grupos = {}; let total = 0;
     rows.forEach((r) => {
@@ -76,7 +78,7 @@
     const ult = {}; Object.values(grupos).forEach((x) => { if (!ult[x.emp] || x.ent > ult[x.emp].ent) ult[x.emp] = x; });
     const en = Object.values(ult).filter((x) => !x.cerrado).map((x) => ({ ecm: x.emp, cadena: x.cad, pdv: x.pdv, ciudad: x.ciudad, ymd: x.ymd || null, hora: x.hora, ent: x.ent, sub: subDe(x.cad, x.pdv) }));
     const { error: e0 } = await sb.from('precios_checkin').delete().neq('ecm', ''); if (e0) throw e0; await subir('precios_checkin', en, 'ecm', say, 'check-in');
-    return { tp: 'chk', filas: rows.length, texto: `${Object.keys(ult).length} asesores en el reporte · ${en.length} están ahora en un local (entrada sin salida) · ${total} visitas leídas` };
+    return { tp: 'chk', filas: rows.length, texto: `${Object.keys(ult).length} asesores en el reporte · ${en.length} están ahora en un local (entrada sin salida) · ${total} visitas leídas · ${hist.toLocaleString('es-EC')} guardadas para Ingreso y jornada` };
   }
   CN.cargarPrecios = (tp, rows, orig, say) => (tp === 'pre' ? cargarPre(rows, orig, say) : tp === 'pro' ? cargarPro(rows, say) : cargarChk(rows, say));
 

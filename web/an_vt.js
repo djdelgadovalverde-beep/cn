@@ -12,7 +12,7 @@
 
   const ST = {}, CACHE = {}; let VER = 0;
   const DIMS = { vis: [['sup', 'Supervisor'], ['ecm', 'BDR / ECM'], ['reg', 'Región'], ['ger', 'Gerencia'], ['cli', 'Cliente']], tar: [['sup', 'Supervisor'], ['ecm', 'ECM'], ['reg', 'Región'], ['pil', 'Pilar'], ['task', 'Tarea'], ['cli', 'Cliente']] };
-  const TABS = { vis: [['dash', 'Dashboard'], ['sbd', 'Ranking'], ['foto', 'Reporte para foto'], ['inf', 'Informe de motivos'], ['jus', 'Justificaciones'], ['par', 'Motivos'], ['cal', 'Calidad'], ['rei', 'Reincidencias'], ['afe', 'Clientes afectados'], ['dur', 'Duración'], ['time', 'Línea de tiempo'], ['heat', 'Mapa de calor'], ['pen', 'Antigüedad'], ['pry', 'Proyección'], ['ins', 'Insights'], ['cmp', 'Cruce antifraude'], ['det', 'Registro y justificación']],
+  const TABS = { vis: [['dash', 'Dashboard'], ['sbd', 'Ranking'], ['foto', 'Reporte para foto'], ['inf', 'Informe de motivos'], ['jus', 'Justificaciones'], ['par', 'Motivos'], ['cal', 'Calidad'], ['rei', 'Reincidencias'], ['afe', 'Clientes afectados'], ['dur', 'Duración'], ['time', 'Línea de tiempo'], ['jor', 'Ingreso y jornada'], ['heat', 'Mapa de calor'], ['pen', 'Antigüedad'], ['pry', 'Proyección'], ['ins', 'Insights'], ['cmp', 'Cruce antifraude'], ['det', 'Registro y justificación']],
     tar: [['dash', 'Dashboard'], ['sbd', 'Ranking'], ['foto', 'Reporte para foto'], ['inf', 'Informe de motivos'], ['jus', 'Justificaciones'], ['par', 'Motivos'], ['cal', 'Calidad'], ['pil', 'Pilares y frío'], ['rei', 'Reincidencias'], ['time', 'Línea de tiempo'], ['heat', 'Mapa de calor'], ['pen', 'Antigüedad'], ['pry', 'Proyección'], ['ins', 'Insights'], ['cmp', 'Cruce antifraude'], ['det', 'Registro y justificación']] };
 
   /* ---------- datos ---------- */
