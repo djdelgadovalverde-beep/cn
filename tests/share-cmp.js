@@ -9,5 +9,7 @@ const srv = http.createServer((req, res) => { const f = path.join(WEB, req.url.s
   const kp = () => p.$$eval('#main .k', (a) => a.map((x) => x.innerText.replace(/\n/g, ' ')).join(' | '));
   console.log('total percha:', await kp());
   for (const [id, v] of [['c_med', 'ESP'], ['c_dim', 'pdv'], ['c_vs', 'per'], ['c_dim', 'supervisor'], ['c_med', 'RUMA']]) { await p.selectOption('#' + id, v); await p.waitForTimeout(700); console.log(id, v, '→ filas:', await p.$$eval('#main tbody tr', (a) => a.length), '|', (await p.innerText('#main .note')).slice(0, 110)); }
+  await p.selectOption('#c_dim', 'cadena'); await p.waitForTimeout(600); const n0 = await p.$$eval('#main tbody tr', (a) => a.length); await p.fill('#c_q', 'tia'); await p.waitForTimeout(1200); console.log('cadena filas', n0, '→ buscando tia:', await p.$$eval('#main tbody tr td:first-child', (a) => a.map((x) => x.innerText).join(',')), '· foco:', await p.evaluate(() => document.activeElement.id));
+  await p.selectOption('#c_dim', 'pdv'); await p.waitForTimeout(600); await p.fill('#c_q', '1003'); await p.waitForTimeout(1200); console.log('pdv 1003 →', await p.$$eval('#main tbody tr td:first-child', (a) => a.map((x) => x.innerText).join(',')));
   await p.screenshot({ path: path.join(__dirname, 'cmp.png') });
   console.log('errores:', errs.length, errs.slice(0, 3)); await b.close(); srv.close(); })();
