@@ -240,6 +240,7 @@
   }
   /* descarga en Excel lo que está filtrado (todas las páginas, no solo la visible) */
   async function exportarXls() {
+    await CN.lib('xlsx');
     const tp = RG.tipo, d = D_(), L = regFil().sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.ecm.localeCompare(b.ecm))); if (!L.length) return toast('No hay registros con estos filtros.');
     const I = ECMI(), head = ['Fecha', ...(tp === 'vis' ? ['Duración (min:seg)'] : []), tp === 'vis' ? 'BDR' : 'ECM', 'Nombre ECM', 'Supervisor', 'Código cliente', 'Cliente', 'Categoría', 'Estado', ...(tp === 'vis' ? ['Justificación escrita'] : ['Tarea', 'Pilar', 'Justificación de la tarea']), 'Motivo', 'Responsable', 'Observación', 'Fotos (cantidad)', 'Fotos (enlaces)', 'Enlaces de Involves', 'Ubicación (Google Maps)', 'GPS nuevo pendiente', 'Distancia al GPS nuevo', 'Novedad (encuesta)', 'Comentario de la novedad', 'Fotos de la novedad', 'Ubicación indicada en la novedad', 'Distancia punto ECM vs original', 'Código SAP real', 'Nombre del PDV real', 'Gestión (WhatsApp)', 'Reincidente'];
     toast('Preparando Excel con fotos, enlaces y ubicación…');

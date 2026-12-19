@@ -230,7 +230,8 @@
       <div class="card"><h3>Encuestas de precios por ECM · ${dmy(PR.fecha)}</h3>${T([{ h: 'ECM' }, { h: 'Nombre' }, { h: 'Supervisor' }, { h: 'Encuestas', n: 1 }, { h: 'En blanco', n: 1 }], Object.entries(por).sort((a, b) => b[1].n - a[1].n).map(([k, o]) => { const e = E[k] || {}; return { c: [k, esc(e.nombre || '—'), esc(e.supervisor || '—'), o.n, o.blanco], s: [k, e.nombre || '', e.supervisor || '', o.n, o.blanco] }; }), 'precios_por_ecm')}</div>
       <div class="card"><h3>ECM activos sin encuesta de precios ese día · ${sinEnc.length}</h3>${T([{ h: 'ECM' }, { h: 'Nombre' }, { h: 'Supervisor' }, { h: '' }], sinEnc.map((e) => ({ c: [e.ecm, esc(e.nombre || '—'), esc(e.supervisor || '—'), wa(ecmNorm(e.ecm))], s: [e.ecm, e.nombre || '', e.supervisor || '', ''] })), 'precios_ecm_sin_encuesta')}</div>`;
   }
-  function excelMatriz(K) {
+  async function excelMatriz(K) {
+    await CN.lib('xlsx');
     const head = ['SKU', 'Marca', 'Plan promocional', 'Promedio', ...SUBS_ORD], rows = filtraMatriz(K).map((m) => [m.s, m.m, m.c.PLAN ? m.c.PLAN.v : '', m.c.PROM ? m.c.PROM.v : '', ...SUBS_ORD.map((s) => (m.c[s] ? m.c[s].v : ''))]);
     const ws = XLSX.utils.aoa_to_sheet([head, ...rows]), wb = XLSX.utils.book_new(); ws['!cols'] = head.map((h, i) => ({ wch: i === 0 ? 38 : 13 })); XLSX.utils.book_append_sheet(wb, ws, 'Control de precios'); XLSX.writeFile(wb, `control_precios_${PR.fecha}.xlsx`);
   }
@@ -259,7 +260,7 @@
     else return; draw().catch(fail);
   }
   function onClick(e) {
-    const b = e.target.closest('#pr_p, #pr_n, #pr_xl'); if (!b) return; if (b.id === 'pr_xl') return excelMatriz(PR.K);
+    const b = e.target.closest('#pr_p, #pr_n, #pr_xl'); if (!b) return; if (b.id === 'pr_xl') return excelMatriz(PR.K).catch(fail);
     const i = PR.fechas.indexOf(PR.fecha), j = b.id === 'pr_p' ? i - 1 : i + 1; if (j < 0 || j >= PR.fechas.length) return toast('No hay más días con relevo.'); PR.fecha = PR.fechas[j]; PR.desde = PR.hasta = ''; PR.AUD = null; draw().catch(fail);
   }
 })();

@@ -168,19 +168,19 @@ async function dashboard() {
   const m = $('#main');
   m.innerHTML = `<div class="bar"><label>Mes<input type="month" id="mes" value="${monthNow()}"></label></div><div id="dash"></div>`;
   const load = async () => {
-    const [d, h] = range($('#mes').value);
-    const { data, error } = await sb.rpc('score_ecm', { p_desde: d, p_hasta: h });
+    const mes = $('#mes').value, [d, h] = range(mes), [py, pm] = mes.split('-').map(Number), mesAnt = pm === 1 ? `${py - 1}-12` : `${py}-${String(pm - 1).padStart(2, '0')}`, [d0, h0] = range(mesAnt);
+    $('#dash').innerHTML = '<p class="note">Calculando puntajes…</p>';
+    /* mes elegido y mes anterior en paralelo: el anterior sirve para mostrar la variación */
+    const [{ data, error }, ant] = await Promise.all([sb.rpc('score_ecm', { p_desde: d, p_hasta: h }), S.me.rol === 'asesor' ? { data: [] } : sb.rpc('score_ecm', { p_desde: d0, p_hasta: h0 })]);
     if (error) return fail(error);
-    let rows = data || [];
-    if (S.me.rol === 'asesor') rows = rows.filter((r) => norm(r.ecm) === norm(S.me.ecm_code));
-    else if (S.me.rol === 'supervisor') rows = rows.filter((r) => norm(r.supervisor) === teamName());
-    rows = rows.filter((r) => r.score != null || r.vis_prog || r.tar_prog || r.frio_prog);
-    $('#dash').innerHTML = S.me.rol === 'asesor' ? cardPersona(rows[0], true) : resumenEquipo(rows);
-    document.querySelectorAll('[data-ecm]').forEach((tr) => tr.onclick = () => {
+    const mine = (L) => { let rows = L || []; if (S.me.rol === 'asesor') rows = rows.filter((r) => norm(r.ecm) === norm(S.me.ecm_code)); else if (S.me.rol === 'supervisor') rows = rows.filter((r) => norm(r.supervisor) === teamName()); return rows.filter((r) => r.score != null || r.vis_prog || r.tar_prog || r.frio_prog); };
+    const rows = mine(data);
+    $('#dash').innerHTML = S.me.rol === 'asesor' ? cardPersona(rows[0], true) : resumenEquipo(rows, mine(ant && ant.data), mesAnt);
+    document.querySelectorAll('[data-ecm]').forEach((tr) => { tr.onclick = () => {
       const r = rows.find((x) => x.ecm === tr.dataset.ecm);
       $('#det').innerHTML = cardPersona(r);
       $('#det').scrollIntoView({ behavior: 'smooth' });
-    });
+    }; tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tr.onclick(); } }; });
   };
   $('#mes').onchange = () => load().catch(fail);
   await load();
@@ -201,20 +201,22 @@ function cardPersona(r, own) {
     <div class="meter"><i style="width:${c[1] == null ? 0 : c[1] * 100}%"></i></div><div class="n"><b>${pct(c[1])}</b></div></div>`).join('')}
   <p class="note">Efectividad = efectivas ÷ (programadas − justificadas válidas). Si falta un componente, su peso se reparte entre los demás.</p></div>`;
 }
-function resumenEquipo(rows) {
-  const avg = (k) => { const v = rows.map((r) => r[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + Number(b), 0) / v.length : null; };
-  const sc = avg('score');
-  return `<div class="grid" style="margin-bottom:16px">
-  <div class="kpi"><b>${sc == null ? '—' : sc.toFixed(1)}</b><span>Puntaje promedio</span></div>
-  <div class="kpi"><b>${pct(avg('vis_pct'))}</b><span>Efectividad visitas</span></div>
-  <div class="kpi"><b>${pct(avg('tar_pct'))}</b><span>Efectividad tareas</span></div>
-  <div class="kpi"><b>${pct(avg('frio_pct'))}</b><span>Tareas equipo de frío</span></div>
-  <div class="kpi"><b>${pct(avg('sos_pct'))}</b><span>SOS</span></div>
-  <div class="kpi"><b>${pct(avg('soe_pct'))}</b><span>SOE</span></div></div>
-  <div class="card"><div class="tw"><table><thead><tr><th>ECM</th><th>Nombre</th><th>Supervisor</th><th class="n">Visitas</th><th class="n">Tareas</th><th class="n">Frío</th><th class="n">SOS</th><th class="n">SOE</th><th class="n">Puntaje</th></tr></thead><tbody>
-  ${rows.slice().sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((r) => `<tr data-ecm="${esc(r.ecm)}" style="cursor:pointer"><td>${esc(r.ecm)}</td><td>${esc(r.nombre || '')}</td><td>${esc(r.supervisor || '')}</td>
-  <td class="n">${pct(r.vis_pct)}</td><td class="n">${pct(r.tar_pct)}</td><td class="n">${pct(r.frio_pct)}</td><td class="n">${pct(r.sos_pct)}</td><td class="n">${pct(r.soe_pct)}</td><td class="n"><b>${r.score == null ? '—' : r.score.toFixed(1)}</b></td></tr>`).join('') || '<tr><td colspan="9" class="note">Sin datos en este mes.</td></tr>'}
-  </tbody></table></div><p class="note">Toca una fila para ver el detalle de la persona.</p></div><div id="det"></div>`;
+function resumenEquipo(rows, prev = [], mesAnt = '') {
+  const avg = (L, k) => { const v = L.map((r) => r[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + Number(b), 0) / v.length : null; };
+  const M = { vis: Number(S.cfg.meta_vis || 0.9), tar: Number(S.cfg.meta_tar || 0.9), frio: Number(S.cfg.meta_frio || 0.9), sos: Number(S.cfg.meta_sos || 0.8), soe: Number(S.cfg.meta_soe || 0.8) };
+  const tono = (v, meta) => (v == null ? 'var(--mut)' : v >= meta ? 'var(--cE)' : v >= meta - 0.1 ? 'var(--cF)' : 'var(--cP)');
+  const dif = (a, b, esPct) => { if (a == null || b == null) return ''; const d = esPct ? (a - b) * 100 : a - b; if (Math.abs(d) < 0.05) return ''; return ` · <span style="color:var(${d > 0 ? '--cE' : '--cP'})">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)}${esPct ? ' pp' : ''}</span> vs mes ant.`; };
+  const K = [['vis_pct', 'Efectividad visitas', M.vis], ['tar_pct', 'Efectividad tareas', M.tar], ['frio_pct', 'Tareas equipo de frío', M.frio], ['sos_pct', 'SOS (percha)', M.sos], ['soe_pct', 'SOE (espacios)', M.soe]];
+  const sc = avg(rows, 'score'), sc0 = avg(prev, 'score'), bajo = rows.filter((r) => r.score != null && r.score < 65).length;
+  const cel = (v, meta) => `<td class="n"><span class="semaforo" style="--c:${tono(v, meta)}"></span>${pct(v)}</td>`;
+  const P0 = Object.fromEntries(prev.map((r) => [r.ecm, r.score]));
+  return `<div class="kp">${VZ.kpi('Puntaje promedio', sc == null ? '—' : sc.toFixed(1), `de 100 · ${bajo ? `<span style="color:var(--cP)">${bajo} ECM bajo 65</span>` : 'ningún ECM bajo 65'}${dif(sc, sc0, false)}`, sc == null ? 'var(--mut)' : sc >= 80 ? 'var(--cE)' : sc >= 65 ? 'var(--cF)' : 'var(--cP)')}
+  ${K.map(([k, t, meta]) => { const v = avg(rows, k); return VZ.kpi(t, pct(v), `meta ${pct(meta, 0)}${dif(v, avg(prev, k), true)}`, tono(v, meta)); }).join('')}
+</div>
+  <div class="card"><h3>Puntaje por ECM <span class="note">de mayor a menor · ${esc(mesAnt ? 'Δ contra ' + mesAnt : '')}</span></h3><div class="tw"><table><thead><tr><th>ECM</th><th>Nombre</th><th>Supervisor</th><th class="n">Visitas</th><th class="n">Tareas</th><th class="n">Frío</th><th class="n">SOS</th><th class="n">SOE</th><th class="n">Puntaje</th><th class="n">Δ mes ant.</th></tr></thead><tbody>
+  ${rows.slice().sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((r) => { const d = r.score != null && P0[r.ecm] != null ? r.score - P0[r.ecm] : null; return `<tr data-ecm="${esc(r.ecm)}" style="cursor:pointer" tabindex="0"><td>${esc(r.ecm)}</td><td>${esc(r.nombre || '')}</td><td>${esc(r.supervisor || '')}</td>
+  ${cel(r.vis_pct, M.vis)}${cel(r.tar_pct, M.tar)}${cel(r.frio_pct, M.frio)}${cel(r.sos_pct, M.sos)}${cel(r.soe_pct, M.soe)}<td class="n"><b style="color:${r.score == null ? 'inherit' : r.score >= 80 ? 'var(--cE)' : r.score >= 65 ? 'inherit' : 'var(--cP)'}">${r.score == null ? '—' : r.score.toFixed(1)}</b></td><td class="n">${d == null ? '<span class="mu">—</span>' : `<span style="color:var(${d >= 0 ? '--cE' : '--cP'})">${d >= 0 ? '+' : ''}${d.toFixed(1)}</span>`}</td></tr>`; }).join('') || '<tr><td colspan="10" class="note">Sin datos en este mes.</td></tr>'}
+  </tbody></table></div><p class="note">Toca una fila para ver el detalle de la persona. Semáforo: verde cumple la meta, amarillo a menos de 10 pp, rojo más abajo.</p></div><div id="det"></div>`;
 }
 
 /* ---------- Visitas y Tareas (+ justificaciones) ---------- */
@@ -337,6 +339,7 @@ function toISO(v) {
   return '';
 }
 async function leerExcel(file) {
+  await CN.lib('xlsx');
   const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true });
   return rows.map((r) => { const o = {}; Object.keys(r).forEach((k) => o[key(k)] = r[k]); return o; });
@@ -450,4 +453,8 @@ function modalUsuario(fn) {
 }
 
 Object.assign(VIEWS, { dashboard, visitas: () => registros('vis'), tareas: () => registros('tar'), sos, carga, admin });
-window.addEventListener('load', () => boot().catch(fail));
+window.addEventListener('load', () => {
+  boot().catch(fail);
+  /* la librería de Excel (~300 KB) ya no frena el arranque: se descarga en segundo plano cuando la página está lista */
+  setTimeout(() => CN.lib('xlsx').catch(() => {}), 3000);
+});

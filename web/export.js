@@ -2,7 +2,7 @@
 /* Exportaciones del sistema anterior: Excel con formato (encabezados, filtros, paneles fijos, anchos), PNG/PDF por tarjeta,
    Excel de la vista y Excel completo. Las librerías pesadas se cargan solo al usarlas. */
 (function () {
-  const LIBS = { exceljs: ['ExcelJS', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'], html2canvas: ['html2canvas', 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'], jspdf: ['jspdf', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'], pptx: ['PptxGenJS', 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'] };
+  const LIBS = { xlsx: ['XLSX', 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'], exceljs: ['ExcelJS', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'], html2canvas: ['html2canvas', 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'], jspdf: ['jspdf', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'], pptx: ['PptxGenJS', 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'] };
   const P = {};
   CN.lib = (...ks) => Promise.all(ks.map((k) => { const [g, u] = LIBS[k]; if (window[g]) return 1; return (P[k] ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => { delete P[k]; no(new Error('No se pudo cargar la librería ' + k + '. Revisa tu conexión.')); }; document.head.appendChild(s); })); }));
   const DS = () => new Date().toISOString().slice(0, 10);

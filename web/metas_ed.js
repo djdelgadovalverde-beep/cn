@@ -103,7 +103,7 @@
   async function subirArchivo(f) {
     const out = $('#mg_up'); if (!f) return; out.textContent = 'Leyendo archivo…';
     try {
-      let wb; if (/\.csv$/i.test(f.name)) { const buf = await f.arrayBuffer(); let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder('windows-1252').decode(buf); } if (t.charCodeAt(0) === 0xfeff) t = t.slice(1); const l1 = t.split('\n', 1)[0]; wb = XLSX.read(t, { type: 'string', raw: true, FS: l1.split(';').length >= l1.split(',').length ? ';' : ',' }); } else wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      await CN.lib('xlsx'); let wb; if (/\.csv$/i.test(f.name)) { const buf = await f.arrayBuffer(); let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder('windows-1252').decode(buf); } if (t.charCodeAt(0) === 0xfeff) t = t.slice(1); const l1 = t.split('\n', 1)[0]; wb = XLSX.read(t, { type: 'string', raw: true, FS: l1.split(';').length >= l1.split(',').length ? ';' : ',' }); } else wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
       const j = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false }); if (!j.length) throw new Error('El archivo no trae filas');
       const rows = j.map((r) => { const o = {}; Object.keys(r).forEach((k) => (o[key(k)] = r[k])); return o; });
       if ($('#mg_rep').checked) { if (!confirm('Se reemplazarán TODAS las metas actuales por las del archivo. ¿Continuar?')) { out.textContent = ''; return; } const { error } = await sb.from('metas').delete().gte('id', 0); if (error) throw error; }

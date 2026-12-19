@@ -16,6 +16,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Revisar sintaxis
         run: node tests/check-syntax.js
+      - name: Versionar archivos (cada publicación obliga al navegador a bajar el código nuevo)
+        run: |
+          v=${GITHUB_SHA::8}
+          sed -i -E "s#(src=\"[A-Za-z0-9_]+\.js)\"#\1?v=$v\"#g; s#href=\"style.css\"#href=\"style.css?v=$v\"#" web/index.html
+          grep -c "?v=$v" web/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: web }

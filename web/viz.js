@@ -79,7 +79,7 @@
   document.addEventListener('click', (ev) => {
     const th = ev.target.closest('[data-so]'); if (th) { const [id, i] = th.dataset.so.split('|'), T = REG[id]; if (!T) return; T.asc = T.sort === +i ? !T.asc : !T.cols[+i].n; T.sort = +i; document.getElementById(id).innerHTML = tableHTML(id); return; }
     const pn = ev.target.closest('[data-pgn]'); if (pn) { const [id, d] = pn.dataset.pgn.split('|'); if (REG[id]) { REG[id].pg = Math.max(0, REG[id].pg + +d); document.getElementById(id).innerHTML = tableHTML(id); } return; }
-    const x = ev.target.closest('[data-xl]'); if (x) { const T = REG[x.dataset.xl]; if (!T) return; const wb = XLSX.utils.book_new(); const head = T.cols.map((c) => String(c.h).replace(/<[^>]+>/g, ''));
+    const x = ev.target.closest('[data-xl]'); if (x) { const T = REG[x.dataset.xl]; if (!T) return; if (!window.XLSX) { CN.lib('xlsx').then(() => x.click()).catch(fail); return; } const wb = XLSX.utils.book_new(); const head = T.cols.map((c) => String(c.h).replace(/<[^>]+>/g, ''));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...T.rows.map((r) => r.x || r.s)]), 'Datos'); XLSX.writeFile(wb, T.name + '.xlsx'); }
   });
   document.addEventListener('change', (ev) => { const ps = ev.target.closest && ev.target.closest('[data-ps]'); if (ps && REG[ps.dataset.ps]) { REG[ps.dataset.ps].ps = +ps.value; REG[ps.dataset.ps].pg = 0; document.getElementById(ps.dataset.ps).innerHTML = tableHTML(ps.dataset.ps); } });
@@ -93,7 +93,7 @@
   document.addEventListener('focusout', () => (tip.style.opacity = 0));
 
   VZ.tabs = (list, cur) => `<div class="tabs hubtabs" role="tablist">${list.map(([k, t]) => `<button role="tab" aria-selected="${k === cur}" data-tab="${k}" class="${k === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-  VZ.dl = (name, head, rows) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), 'Datos'); XLSX.writeFile(wb, name + '.xlsx'); };
+  VZ.dl = async (name, head, rows) => { await CN.lib('xlsx'); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), 'Datos'); XLSX.writeFile(wb, name + '.xlsx'); };
 
   /* ---------- selección múltiple con búsqueda (como el sistema anterior): vacío = todos ---------- */
   VZ.msel = (id, label, opts, sel = []) => {

@@ -144,7 +144,7 @@
     const m = s.match(/(\d{1,2}):(\d{2})/); return { f, h: m ? m[1].padStart(2, '0') + ':' + m[2] : '00:00' };
   }
   async function cargarGanancias(file, out) {
-    out.textContent = 'Leyendo archivo…';
+    out.textContent = 'Leyendo archivo…'; await CN.lib('xlsx');
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
     const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true });
     if (data.length < 2) throw new Error('El archivo no trae filas');
@@ -322,6 +322,7 @@
     };
     $('#mes').onchange = () => load().catch(fail);
     $('#xl').onclick = () => {
+      if (!window.XLSX) { CN.lib('xlsx').then(() => $('#xl').click()).catch(fail); return; } 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(SUPS), 'Supervisores');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ECMS.map((r) => ({ ECM: r.ecm, Nombre: r.nombre, Supervisor: r.supervisor, 'Efect. visitas': r.vis_pct, 'Efect. tareas': r.tar_pct, 'Efect. frío': r.frio_pct, SOS: r.sos_pct, SOE: r.soe_pct, Puntaje: r.score }))), 'ECM');
