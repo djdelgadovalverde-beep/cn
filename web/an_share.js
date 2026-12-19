@@ -146,13 +146,13 @@
   }
 
   /* ---------- hub ---------- */
-  const TABS = [['sem', 'Resumen semanal'], ['res', 'Evolución'], ['sos', 'SOS · percha'], ['soe', 'SOE · espacios'], ['mar', 'Marcas'], ['sku', 'Productos (SKU)'], ['pdv', 'PDV'], ['bi', 'Análisis'], ['ale', 'Alertas'], ['det', 'Detalle editable']];
+  const TABS = [['sem', 'Resumen semanal'], ['res', 'Evolución'], ['sos', 'SOS · percha'], ['soe', 'SOE · espacios'], ['mar', 'Marcas'], ['sku', 'Productos (SKU)'], ['cmp', 'Comparativo'], ['pdv', 'PDV'], ['bi', 'Análisis'], ['ale', 'Alertas'], ['det', 'Detalle editable']];
   let M = null;
   async function draw() {
     const o = await opciones();
     M.innerHTML = '<p class="note">Cargando…</p>';
     { const ok = TABS.filter(([k]) => CN.tabOk('sos', k)); if (ok.length && !ok.some((x) => x[0] === ST.tab)) ST.tab = ok[0][0]; }
-    let body = ''; try { const t = ST.tab; body = t === 'sem' ? await CN.shareTabs.sem() : t === 'bi' ? await CN.shareTabs.bi() : t === 'res' ? await resumen() : t === 'sos' ? await grupos('sos') : t === 'soe' ? await grupos('soe') : t === 'mar' ? await marcas('marca') : t === 'sku' ? await marcas('sku') : t === 'pdv' ? await pdv() : t === 'ale' ? await alertas() : await detalle(); }
+    let body = ''; try { const t = ST.tab; body = t === 'sem' ? await CN.shareTabs.sem() : t === 'bi' ? await CN.shareTabs.bi() : t === 'cmp' ? await CN.shareTabs.cmp() : t === 'res' ? await resumen() : t === 'sos' ? await grupos('sos') : t === 'soe' ? await grupos('soe') : t === 'mar' ? await marcas('marca') : t === 'sku' ? await marcas('sku') : t === 'pdv' ? await pdv() : t === 'ale' ? await alertas() : await detalle(); }
     catch (e) { console.error(e); body = `<div class="card">No se pudo armar este panel: ${esc(e.message)}</div>`; }
     M.innerHTML = `<div class="fbar">${ST.tab === 'sem' ? CN.shareTabs.weekNav() : `<label>Desde<input type="date" id="s_from" value="${ST.from}"></label><label>Hasta<input type="date" id="s_to" value="${ST.to}"></label>${VZ.quick()}`}${VZ.msel('reg', 'Región', o.region || [], ST.reg)}${VZ.msel('cad', 'Cadena', o.cadena || [], ST.cad)}${VZ.msel('sup', 'Supervisor', o.supervisor || [], ST.sup)}${VZ.msel('ecm', 'ECM', o.ecm || [], ST.ecm)}<button id="s_clr">Limpiar filtros</button>${can('admin', 'gerencia') ? '<button id="s_exp">Exportar detalle</button>' : ''}</div>${tabs(TABS.filter(([k]) => (k !== 'det' || (can('admin', 'gerencia', 'supervisor') && CN.puede('sos_editar'))) && CN.tabOk('sos', k)), ST.tab)}<div id="pan">${body}</div>`;
     const B = (id, fn) => { const e = $('#' + id); if (e) e.onchange = fn; };
