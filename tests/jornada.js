@@ -1,14 +1,25 @@
+// Ingreso y jornada: día por clic, flechas, detalle por ECM/PDV, buscador, reglas y Excel. Comprueba los números contra las visitas simuladas.
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path'), http = require('http');
-const WEB = path.join(__dirname, '..', 'web');
+const WEB = path.join(__dirname, '..', 'web'), NM = path.join(__dirname, '..', 'node_modules');
 const srv = http.createServer((req, res) => { const f = path.join(WEB, req.url.split('?')[0] === '/' ? 'index.html' : req.url.split('?')[0]); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': f.endsWith('.js') ? 'application/javascript' : f.endsWith('.html') ? 'text/html' : 'text/css' }); res.end(fs.readFileSync(f)); });
-(async () => { await new Promise((r) => srv.listen(8806, r)); const b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 1500, height: 1100 } })).newPage(), errs = [];
-  p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await p.route('https://cdn.jsdelivr.net/**', (r) => { const u = r.request().url(); const S = (f) => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(f) }); if (/supabase/.test(u)) return S(path.join(__dirname, 'fake.js')); if (/xlsx/.test(u)) return S(path.join(__dirname, '..', 'node_modules', 'xlsx', 'dist', 'xlsx.full.min.js')); if (/html2canvas/.test(u)) return S(path.join(__dirname, '..', 'node_modules', 'html2canvas', 'dist', 'html2canvas.min.js')); return r.continue(); });
-  await p.addInitScript(() => { window.__CK = 1; });
-  await p.goto('http://localhost:8806/#visitas'); await p.waitForSelector('[data-sub="visitas|jor"]');
-  await p.click('[data-sub="visitas|jor"]'); await p.waitForTimeout(800);
-  await p.waitForSelector('#jorBox'); console.log('KPIs:', (await p.$$eval('#jorBox .k', (a) => a.map((x) => x.innerText.replace(/\n/g, ' ')))).join(' | ')); console.log('tablas:', await p.$$eval('#pan .tw', (a) => a.map((x) => x.querySelectorAll('tbody tr').length)));
-  await p.selectOption('#j_mos', 'tarde'); await p.waitForTimeout(500); console.log('solo tardíos:', (await p.$$eval('#jorBox .k', (a) => a[2].innerText.replace(/\n/g, ' '))));
-  await p.fill('#j_lim', '08:00'); await p.dispatchEvent('#j_lim', 'change'); await p.waitForTimeout(500); console.log('lim 08:00:', await p.$$eval('#jorBox .k', (a) => a[2].innerText.replace(/\n/g, ' ')));
-  await p.screenshot({ path: path.join(__dirname, 'jor.png') });
-  console.log('errores:', errs.length, errs.slice(0, 3)); await b.close(); srv.close(); })();
+(async () => { await new Promise((r) => srv.listen(8806, r)); const b = await chromium.launch(), errs = []; let mal = 0; const ok = (n, c, x) => { if (!c) mal++; console.log((c ? 'ok   ' : 'FALLA'), n, x == null ? '' : x); };
+  for (const W of [1400, 390]) { const p = await (await b.newContext({ viewport: { width: W, height: 900 }, acceptDownloads: true })).newPage();
+    p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+    await p.route('https://cdn.jsdelivr.net/**', (r) => { const u = r.request().url(), F = (f) => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(f) }); if (/supabase/.test(u)) return F(path.join(__dirname, 'fake.js')); if (/xlsx/.test(u)) return F(path.join(NM, 'xlsx/dist/xlsx.full.min.js')); if (/html2canvas/.test(u)) return F(path.join(NM, 'html2canvas/dist/html2canvas.min.js')); return r.abort(); });
+    await p.addInitScript(() => { try { localStorage.setItem('cn_ayuda_admin', '1'); } catch (e) { } });
+    await p.goto('http://localhost:8806/#visitas'); await p.waitForSelector('#main .fbar', { state: 'attached' }); await p.evaluate(() => { document.querySelectorAll('.ay-wm').forEach((x) => x.remove()); CN.sub.visitas.set('jor'); }); await p.waitForSelector('#jorBox');
+    await p.waitForTimeout(1200); await p.evaluate(() => document.querySelectorAll('.ay-wm').forEach((x) => x.remove()));
+    const kpi = () => p.$$eval('#jorBox .k', (a) => a.map((x) => x.querySelector('b').textContent)); const k0 = await kpi(); console.log(W, 'KPIs:', k0.join(' | '));
+    await p.screenshot({ path: path.join(__dirname, `jor-${W}.png`), fullPage: true });
+    /* verificación independiente del modelo */
+    const esp = await p.evaluate(async () => { const f = document.getElementById('f_from').value, h = document.getElementById('f_to').value, D = await CN.cargarVT('vis', f, h, {}), m = {}, t = new Date(), hoy = [t.getFullYear(), t.getMonth() + 1, t.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); D.R.forEach((r) => { if (r.d > hoy) return; const k = r.d + '|' + r.ecm; m[k] = m[k] || '99'; if (r.ini && r.ini.slice(11, 16) < m[k]) m[k] = r.ini.slice(11, 16); }); const v = Object.values(m), c = v.filter((x) => x !== '99'); return [c.length, c.filter((x) => x <= '09:00').length, c.filter((x) => x > '09:00').length, v.length - c.length]; });
+    const nn = (x) => +x.replace(/\D/g, ''); ok('con ingreso / a tiempo / tardíos / sin ingreso', JSON.stringify([k0[0], k0[1], k0[2], k0[7]].map(nn)) === JSON.stringify(esp), esp.join('/'));
+    const dia = await p.$$eval('[data-jdia]', (a) => a[a.length - 3].dataset.jdia); await p.evaluate((d) => document.querySelector(`[data-jdia="${d}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), dia); await p.waitForTimeout(500);
+    ok('clic en un día filtra', (await p.inputValue('#j_dia')) === dia && nn((await kpi())[0]) < nn(k0[0]), dia); await p.click('#j_ant'); await p.waitForTimeout(500); ok('flecha día anterior', (await p.inputValue('#j_dia')) < dia); await p.click('#j_sig'); await p.waitForTimeout(500); ok('flecha día siguiente', (await p.inputValue('#j_dia')) === dia);
+    await p.click('[data-jt="dia"]'); await p.click('#jTab tbody tr td:nth-child(6)'); await p.waitForSelector('.jw'); await p.waitForTimeout(200); await p.screenshot({ path: path.join(__dirname, `jor-det-${W}.png`) });
+    const n1 = await p.$$eval('.jw tbody tr', (a) => a.length); ok('detalle con PDV', n1 > 0, n1 + ' PDV'); await p.click('.jw [data-todos]'); ok('todos sus días', (await p.$$eval('.jw section', (a) => a.length)) > 1); await p.keyboard.press('Escape'); ok('cierra con Escape', !(await p.$('.jw')));
+    await p.click('[data-jt="pdv"]'); ok('tabla por PDV', (await p.$$eval('#jTab tbody tr', (a) => a.length)) > 5); await p.fill('#j_q', 'ECM001'); await p.waitForTimeout(400); ok('buscador', (await p.$$eval('#jTab tbody tr', (a) => a.every((x) => /ECM001|Sin datos/.test(x.innerText)))));
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#j_xl')]), X = require(path.join(NM, 'xlsx')).readFile(await dl.path()); ok('Excel de 4 hojas', X.SheetNames.length === 4, X.SheetNames.join(', '));
+    await p.click('#j_tod'); await p.waitForTimeout(400); await p.selectOption('#j_mos', 'Tardío'); await p.waitForTimeout(400); await p.click('#j_aj summary'); await p.fill('#j_lim', '08:30'); await p.dispatchEvent('#j_lim', 'change'); await p.waitForTimeout(500); ok('límite 08:30 aumenta tardíos', nn((await kpi())[2]) >= nn(k0[2]), (await kpi())[2]);
+    ok('sin desborde horizontal', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); await p.close(); }
+  console.log('fallas:', mal, '· errores:', errs.length, errs.slice(0, 3)); await b.close(); srv.close(); process.exit(mal || errs.length ? 1 : 0); })();

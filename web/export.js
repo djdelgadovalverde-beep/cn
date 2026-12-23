@@ -12,7 +12,7 @@
   CN.ocupado = busy;
 
   /* ---------- Excel con formato ---------- */
-  const NAVY = 'FF1D4F91';
+  const NAVY = 'FF10306B';
   const nombreHoja = (wb, h) => { const b = String(h).replace(/\s*\(.*$/, '').replace(/[\[\]:*?\/\\]/g, '').trim().slice(0, 28) || 'Hoja'; let n = b, i = 2; while (wb.getWorksheet(n)) n = b + ' ' + i++; return n; };
   const num = (t) => { if (typeof t === 'number') return [t]; const s = String(t ?? '').trim(); if (/^-?\d+(\.\d+)?$/.test(s) && s.length < 15) return [+s]; if (/^-?\d+(\.\d+)?\s*%$/.test(s)) return [parseFloat(s) / 100, '0.0%']; return [s]; };
   /* hoja: {name, title, sub, blocks:[{title, head:[], rows:[[]]}]} */

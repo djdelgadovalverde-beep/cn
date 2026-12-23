@@ -70,10 +70,10 @@ async function boot() {
   try { const ss = window.sessionStorage; if (ss.getItem('cn_login')) { ss.removeItem('cn_login'); ss.setItem('cn_ses', '1'); CN.logAcc('login'); } else if (!ss.getItem('cn_ses')) { ss.setItem('cn_ses', '1'); CN.logAcc('sesion'); } } catch (e) { CN.logAcc('sesion'); }
 }
 function loginView(msg) {
-  $app.innerHTML = `<div class="login"><h2 style="margin-bottom:16px">Desempeño comercial</h2>
-  <form id="lf"><label>Usuario (código)<input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ej. admin o ecm035" required></label>
+  $app.innerHTML = `<div class="login"><div class="lado"><div><i class="logo">CN</i><h1>Desempeño comercial</h1><p>Visitas, tareas, share de góndola y precios de todo el equipo, en un solo lugar.</p></div><small>Acceso restringido</small></div>
+  <div class="der"><form id="lf"><div><h2>Desempeño comercial</h2><p class="note" style="margin:4px 0 0">Ingresa con tu código de usuario.</p></div><label>Usuario (código)<input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ej. admin o ecm035" required></label>
   <label>Contraseña<input id="p" type="password" autocomplete="current-password" required></label>
-  <button class="pri">Entrar</button><p class="note" id="lm">${esc(msg || '')}</p></form></div>`;
+  <button class="pri">Entrar</button><p class="note" id="lm" role="alert">${esc(msg || '')}</p></form></div></div>`;
   $('#lf').onsubmit = async (ev) => {
     ev.preventDefault();
     const u = $('#u').value.trim().toLowerCase().split('@')[0].replace(/[^a-z0-9._-]/g, ''); /* solo el código: si alguien escribe un correo se usa lo anterior a la @ */
@@ -90,7 +90,7 @@ const ICON = {
   informe: '<path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>', rutero: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   carga: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/>', ecm: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2 .7 3.5 2.4 3.5 5.5"/>',
   config: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', plan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', alcance: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', registro: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>', catalogo: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.2"/>', admin: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
-  salir: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>', tema: '<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>', menu: '<path d="M3 6h18M3 12h18M3 18h18"/>'
+  salir: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>', tema: '<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>', buscar: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', menu: '<path d="M3 6h18M3 12h18M3 18h18"/>'
 };
 ICON.usuarios = ICON.ecm; ICON.motivos = ICON.registro || ICON.pend; ICON.accesos = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'; ICON.permisos = '<path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>';
 const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ICON.dashboard}</svg>`;
@@ -119,15 +119,15 @@ CN.sideRefresh = function () {
 };
 function shell() {
   const th = (() => { try { return localStorage.getItem('cn_tema') || ''; } catch (e) { return ''; } })(); if (th) document.documentElement.dataset.theme = th;
-  $app.innerHTML = `<a class="skip" href="#main" onclick="event.preventDefault();var m=document.getElementById('main');m.tabIndex=-1;m.focus()">Saltar al contenido</a><div class="app"><aside class="sb" id="sb" aria-label="Menú principal"><div class="brand"><i>${esc((S.cfg.titulo || 'CN').slice(0, 2).toUpperCase())}</i><span>${esc(S.cfg.titulo || 'CN')}</span></div>
+  $app.innerHTML = `<a class="skip" href="#main" onclick="event.preventDefault();var m=document.getElementById('main');m.tabIndex=-1;m.focus()">Saltar al contenido</a><div class="app"><aside class="sb" id="sb" aria-label="Menú principal"><div class="brand"><i>${esc((S.cfg.titulo || 'CN').slice(0, 2).toUpperCase())}</i><span>${esc(S.cfg.titulo || 'CN')}<small>Desempeño comercial</small></span></div>
     <nav id="nav"></nav><div class="foot"><div class="who"><b>${esc(S.me.nombre)}</b><span>${esc(S.me.perfilNombre || ROL_TXT[S.me.rol])}${S.me.supervisor ? ' · ' + esc(S.me.supervisor) : ''}${S.me.ecm_code ? ' · ' + esc(S.me.ecm_code) : ''}${(S.me.regiones || []).length && ['supervisor', 'gerencia'].includes(S.me.rol) ? ' · ' + esc(S.me.regiones.join('/')) : ''}</span></div>
-    <div class="row"><button class="sbtn" id="tema">${ico('tema')}<span>Tema claro / oscuro</span></button></div><button class="sbtn" id="pw">${ico('config')}<span>Cambiar mi clave</span></button><button class="sbtn" id="out">${ico('salir')}<span>Salir</span></button></div></aside>
-    <div class="scrim" id="scrim"></div><div class="mw"><header class="pagehead"><button class="menubtn" id="mb" aria-label="Ocultar o mostrar el menú" title="Ocultar / mostrar el menú">${ico('menu')}</button><h1 id="ph"></h1><span class="sp"></span><span class="fresh" id="fresh"></span></header><main id="main"></main></div></div>`;
+    <button class="sbtn" id="pw" title="Cambiar mi clave">${ico('config')}<span>Cambiar mi clave</span></button></div></aside><button class="sb-toggle" id="sbt" type="button" aria-label="Minimizar menú" title="Minimizar menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="scrim" id="scrim"></div><div class="mw"><header class="pagehead"><button class="menubtn" id="mb" aria-label="Ocultar o mostrar el menú" title="Ocultar / mostrar el menú">${ico('menu')}</button><h1 id="ph"></h1><span class="fresh" id="fresh"></span><span class="sp"></span><button type="button" class="tbtn" id="busc" title="Buscar una pantalla (Ctrl + K)" aria-label="Buscar una pantalla">${ico('buscar')}<span>Buscar</span><kbd>Ctrl K</kbd></button><button type="button" class="tbtn" id="tema" title="Tema claro / oscuro" aria-label="Tema claro / oscuro">${ico('tema')}<span>Tema</span></button>${veMod('carga') ? `<button type="button" class="tbtn pri" id="icar" title="Cargar bases" aria-label="Cargar bases">${ico('carga')}<span>Cargar bases</span></button>` : ''}<button type="button" class="tbtn" id="out" title="Salir" aria-label="Salir">${ico('salir')}<span>Salir</span></button></header><main id="main"></main></div></div>`;
   const side = $('#sb'), close = () => side.classList.remove('open');
   const app = $('.app'), movil = () => matchMedia('(max-width:900px)').matches;
   if (lsGet('cn_panel', 'visible') === 'oculto') app.classList.add('collapsed');
-  const mb = $('#mb'), sync = () => mb.setAttribute('aria-expanded', movil() ? side.classList.contains('open') : !app.classList.contains('collapsed'));
-  mb.onclick = () => { if (movil()) side.classList.toggle('open'); else { delete app.dataset.auto; app.classList.toggle('collapsed'); lsSet('cn_panel', app.classList.contains('collapsed') ? 'oculto' : 'visible'); } sync(); };
+  const mb = $('#mb'), sync = () => { const v = !app.classList.contains('collapsed'), t = v ? 'Minimizar menú' : 'Expandir menú', b = $('#sbt'); mb.setAttribute('aria-expanded', movil() ? side.classList.contains('open') : v); b.setAttribute('aria-expanded', v); b.title = t; b.setAttribute('aria-label', t); };
+  mb.onclick = $('#sbt').onclick = () => { if (movil()) side.classList.toggle('open'); else { delete app.dataset.auto; app.classList.toggle('collapsed'); lsSet('cn_panel', app.classList.contains('collapsed') ? 'oculto' : 'visible'); } sync(); };
   $('#scrim').onclick = () => { close(); sync(); }; addEventListener('keydown', (e) => { if (e.key === 'Escape' && side.classList.contains('open')) { close(); sync(); } }); sync();
   $('#pw').onclick = () => {
     const m = document.createElement('div'); m.className = 'modal';
@@ -136,6 +136,7 @@ function shell() {
     $('form', m).onsubmit = async (ev) => { ev.preventDefault(); const a0 = $('#pw0', m).value, n1 = $('#pw1', m).value; if (n1 !== $('#pw2', m).value) return toast('Las claves nuevas no coinciden.'); if (n1 === a0) return toast('La nueva clave debe ser distinta de la actual.');
       try { const { error: e1 } = await sb.auth.signInWithPassword({ email: S.me.usuario.toLowerCase().replace(/@.*/, '') + '@cn.app', password: a0 }); if (e1) return toast('La clave actual no es correcta.'); const { error } = await sb.auth.updateUser({ password: n1 }); if (error) throw error; m.remove(); toast('Clave actualizada'); } catch (e) { fail(e); } };
   };
+  $('#busc').onclick = buscador; if ($('#icar')) $('#icar').onclick = () => { location.hash = '#carga'; };
   $('#out').onclick = async () => { await sb.auth.signOut(); S.me = null; loginView(); };
   $('#tema').onclick = () => { const d = document.documentElement, dark = d.dataset.theme === 'dark' || (!d.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches); d.dataset.theme = dark ? 'light' : 'dark'; try { localStorage.setItem('cn_tema', d.dataset.theme); } catch (e) { } };
   side.addEventListener('click', (ev) => {
@@ -150,7 +151,22 @@ function shell() {
   window.onhashchange = route; route();
   sb.rpc('estado_datos_ligero').then(({ data }) => { if (!data) return; const f = (o) => (o && o.hasta ? o.hasta : '—'); const el = $('#fresh'); if (el) el.textContent = `Datos hasta · visitas ${f(data.vis)} · tareas ${f(data.tar)} · SOS/SOE ${f(data.share)}`; });
 }
-/* pantallas anchas (Asignar motivos): el menú lateral se oculta solo y se restaura al salir */
+/* buscador de pantallas y pestañas (Ctrl + K) */
+function buscador() {
+  if (!S.me || !$('#sb') || document.querySelector('.kbox')) return;
+  const L = []; Object.keys(NAV).filter(veMod).forEach((k) => { L.push([k, '', NAV[k][0], '']);
+    const T = CN.sub[k] ? CN.sub[k].tabs() : k === 'visitas' || k === 'tareas' ? CN.vtTabsLista(k === 'visitas' ? 'vis' : 'tar').filter(([t]) => CN.tabOk(k, t)) : []; T.forEach(([t, n]) => L.push([k, t, n, NAV[k][0]])); });
+  const antes = document.activeElement, m = document.createElement('div'); m.className = 'modal kbox'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Buscar pantalla');
+  m.innerHTML = '<div class="box"><input id="kq" type="search" placeholder="Escribe el nombre de una pantalla o pestaña…" aria-label="Buscar pantalla" autocomplete="off"><div class="k-l" id="kl"></div></div>'; document.body.appendChild(m);
+  let i = 0, R = []; const q = $('#kq', m), fin = () => { m.remove(); if (antes && antes.focus) antes.focus(); };
+  const ir = (x) => { if (!x) return; fin(); const [k, t] = x; if (curKey() === k) { if (t && CN.sub[k]) CN.sub[k].set(t); } else { if (t) CN.pendingTab = [k, t]; location.hash = '#' + k; } };
+  const pinta = () => { const v = norm(q.value); R = L.filter((x) => !v || norm(x[2] + ' ' + x[3]).includes(v)).slice(0, 60); i = Math.max(0, Math.min(i, R.length - 1)); $('#kl', m).innerHTML = R.map((x, n) => `<button type="button" class="k-i ${n === i ? 'on' : ''}" data-n="${n}"><span>${esc(x[2])}</span><small>${esc(x[3] || 'Pantalla')}</small></button>`).join('') || '<p class="note">Sin resultados.</p>'; const on = $('.k-i.on', m); if (on) on.scrollIntoView({ block: 'nearest' }); };
+  q.oninput = () => { i = 0; pinta(); };
+  m.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fin(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); i += e.key === 'ArrowDown' ? 1 : -1; pinta(); } else if (e.key === 'Enter') { e.preventDefault(); ir(R[i]); } };
+  m.onclick = (e) => { const b = e.target.closest('[data-n]'); if (b) ir(R[+b.dataset.n]); else if (e.target === m) fin(); }; pinta(); q.focus();
+}
+addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k' && S.me) { e.preventDefault(); buscador(); } });
+/* pantallas anchas (Asignar motivos): el menú lateral se minimiza solo y se restaura al salir */
 function panelAuto(k) {
   const app = document.querySelector('.app'); if (!app || innerWidth <= 900) return;
   if (k === 'registro' && innerWidth < 1700 && !app.classList.contains('collapsed')) { app.classList.add('collapsed'); app.dataset.auto = '1'; }

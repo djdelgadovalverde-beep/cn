@@ -13,7 +13,7 @@
     visitas: { t: 'Visitas', que: 'Análisis de las visitas a los puntos de venta: cuáles fueron efectivas, perdidas, fuera de rango o demasiado cortas, y por qué.',
       pasos: ['Elige el <b>rango de fechas</b> (hay atajos: hoy, semana, mes).', 'Filtra por supervisor, BDR o categoría si lo necesitas.', 'Recorre las pestañas del menú lateral: de lo general (Dashboard, Ranking) a lo específico (Reincidencias, Duración).', 'Para justificar una visita ve a «Registro y justificación».', 'Descarga lo que ves con los botones Excel, PNG o PDF de cada tabla.'],
       tips: ['Una visita cuenta como efectiva si se realizó, está dentro del rango del PDV y duró al menos el mínimo (2 minutos por defecto).', 'Los filtros se aplican a todas las pestañas.'],
-      tabs: { dash: 'Resumen: efectividad, cascada del plan a las efectivas y tendencia por día.', sbd: 'Ranking de supervisores y mercaderistas de mejor a peor.', foto: 'Reporte para foto: tabla por supervisor y BDR/ECM con totales y escala de color; se copia como imagen para WhatsApp.', jor: 'Ingreso y jornada: hora del primer ingreso de cada ECM (tardío si pasa del límite, 09:00), duración de la jornada y qué parte está dentro de los PDV. Se calcula con la hora de inicio y fin de cada visita.', inf: 'Informe de motivos: por qué fallaron las no efectivas, por responsable y por día de la semana.', jus: 'Justificaciones registradas con su estado y evidencia.', par: 'Pareto de motivos y su evolución mensual.', cal: 'Calidad del registro: datos incompletos o sospechosos.', rei: 'Clientes con fallas repetidas.', afe: 'Clientes más afectados por visitas no efectivas.', dur: 'Duración de las visitas: cortas y largas.', time: 'Línea de tiempo de la jornada.', heat: 'Mapa de calor por día y hora o por ECM.', pen: 'Antigüedad de lo pendiente de justificar.', pry: 'Proyección de cierre del mes según el ritmo actual.', ins: 'Hallazgos automáticos y recomendaciones.', cmp: 'Cruce antifraude: contrasta visitas con evidencias y enlaces de Involves.', det: 'Registro y justificación: aquí se asignan los motivos.' },
+      tabs: { dash: 'Resumen: efectividad, cascada del plan a las efectivas y tendencia por día.', sbd: 'Ranking de supervisores y mercaderistas de mejor a peor.', foto: 'Reporte para foto: tabla por supervisor y BDR/ECM con totales y escala de color; se copia como imagen para WhatsApp.', jor: 'Ingreso y jornada: hora del primer ingreso de cada ECM (tardío si pasa del límite), duración de la jornada y tiempo dentro de los PDV. Haz clic en un día para verlo solo, y en un ECM para ver sus PDV con entrada, salida y traslado. Se calcula con la hora de inicio y fin de cada visita.', inf: 'Informe de motivos: por qué fallaron las no efectivas, por responsable y por día de la semana.', jus: 'Justificaciones registradas con su estado y evidencia.', par: 'Pareto de motivos y su evolución mensual.', cal: 'Calidad del registro: datos incompletos o sospechosos.', rei: 'Clientes con fallas repetidas.', afe: 'Clientes más afectados por visitas no efectivas.', dur: 'Duración de las visitas: cortas y largas.', time: 'Línea de tiempo de la jornada.', heat: 'Mapa de calor por día y hora o por ECM.', pen: 'Antigüedad de lo pendiente de justificar.', pry: 'Proyección de cierre del mes según el ritmo actual.', ins: 'Hallazgos automáticos y recomendaciones.', cmp: 'Cruce antifraude: contrasta visitas con evidencias y enlaces de Involves.', det: 'Registro y justificación: aquí se asignan los motivos.' },
       tour: [['#main .bar, #main .fbar', 'Filtros', 'Fechas, supervisor, BDR y categoría. Se aplican a todas las pestañas.'], ['#nav .ssub', 'Pestañas', 'Cambian la vista del análisis. Se pliegan con la flecha del menú.'], ['#main .kp', 'Indicadores', 'Los números clave del período elegido.'], ['#main .card', 'Tablas y gráficos', 'Cada tabla se puede ordenar y exportar a Excel, PNG o PDF.']] },
     tareas: { t: 'Tareas', que: 'Igual que Visitas, pero para las tareas asignadas en Involves. Cada tarea es efectiva (E), mal ejecutada (M), justificada (F) o pendiente (P). Aparte se mide el equipo de frío.',
       pasos: ['Elige el rango de fechas y filtros.', 'En <b>Pilares y frío</b> mira el cumplimiento de las tareas de equipo de frío (valen 30 % del puntaje).', 'En <b>Reincidencias</b> identifica los clientes con tareas fallidas repetidas.', 'Justifica en «Registro y justificación».'],
@@ -139,15 +139,17 @@
     });
     document.querySelectorAll('#nav [data-sub]').forEach((b) => { const tk = b.dataset.sub.split('|')[1], t = d.tabs && d.tabs[tk]; if (t) b.title = t; });
   }
-  let firmaIntro = '';
+  /* la descripción no repite el nombre de la pestaña que ya está en el título */
+  const sinT = (t, n) => { if (!t.toLowerCase().startsWith(n.toLowerCase() + ':')) return t; const x = t.slice(n.length + 1).trim(); return x.charAt(0).toUpperCase() + x.slice(1); };
   function franja() {
-    const m = document.getElementById('main'); if (!m || !S.me) return; const key = curKey(); if (key === 'ayuda') return;
+    const m = document.getElementById('main'); if (!m || !S.me) return; const key = curKey();
     const d = H[key], sub = CN.sub && CN.sub[key], actual = sub ? sub.cur() : '', tabs = sub ? sub.tabs() : [];
     const tn = (tabs.find((t) => t[0] === actual) || [])[1], td = d && d.tabs && d.tabs[actual];
     const sig = [key, actual, guiado()].join('|'); const ex = m.querySelector(':scope > .ay-intro');
-    if (!guiado() || !d) { if (ex) ex.remove(); return; } if (ex && ex.dataset.k === sig) return; if (ex) ex.remove();
+    if (ex && ex.dataset.k === sig) return; if (ex) ex.remove();
     const el = document.createElement('div'); el.className = 'ay-intro'; el.dataset.k = sig;
-    el.innerHTML = `<div class="ay-i"><b>${E(d.t)}</b> · ${plano(d.que)}${tn && td ? `<br><span class="ay-tb"><b>${E(tn)}:</b> ${E(td)}</span>` : ''}</div><div class="ay-ib"><button type="button" data-i="uso">Cómo se usa</button><button type="button" data-i="tour">▶ Recorrido</button><button type="button" data-i="ocultar" title="Ocultar las explicaciones (se vuelven a activar en el menú)">Ocultar</button></div>`;
+    const g = guiado() && d, tit = tn || (d ? d.t : NAV[key][0]), mod = d ? d.t : NAV[key][0];
+    el.innerHTML = `<div class="ay-i">${tn && tn !== mod ? `<small>${E(mod)}</small>` : ''}<h2>${E(tit)}</h2>${g ? `<p>${E(tn && td ? sinT(plano(td), tn) : plano(d.que))}</p>` : ''}</div>${d ? `<div class="ay-ib"><button type="button" data-i="uso">Cómo se usa</button>${g ? '<button type="button" data-i="tour">▶ Recorrido</button><button type="button" data-i="ocultar" title="Ocultar las explicaciones (se vuelven a activar en el menú)">Ocultar</button>' : ''}</div>` : ''}`;
     el.onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; if (b.dataset.i === 'uso') panel(key); else if (b.dataset.i === 'tour') recorrido(key); else { setGuiado(false); anotaMenu(); franja(); actualizaToggle(); } };
     m.prepend(el);
   }
@@ -162,7 +164,7 @@
   function boton() {
     const head = document.querySelector('.pagehead'); if (!head || document.getElementById('ayb')) return;
     const b = document.createElement('button'); b.type = 'button'; b.id = 'ayb'; b.className = 'ay-btn'; b.textContent = '?'; b.title = 'Ayuda de esta pantalla (tecla ?)'; b.setAttribute('aria-label', 'Ayuda de esta pantalla');
-    const f = document.getElementById('fresh'); head.insertBefore(b, f || null); b.onclick = () => panel();
+    const f = document.getElementById('busc'); head.insertBefore(b, f || null); b.onclick = () => panel();
   }
   function bienvenida(forzar) {
     const k = 'cn_ayuda_' + (S.me && S.me.usuario); if (!forzar) { try { if (localStorage.getItem(k)) return; } catch (e) { return; } }
