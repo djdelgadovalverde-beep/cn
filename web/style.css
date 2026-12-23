@@ -465,7 +465,9 @@ table.vtb tbody tr:hover td{background:var(--line-2)}
 .jtb{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:10px}.jtb input{min-width:min(320px,100%)}
 .jwa{display:grid;grid-template-columns:minmax(220px,340px) 1fr;gap:16px;align-items:start}.jwa svg{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:10px}.jwa textarea{width:100%;font-size:13px}
 .jw .box{max-width:1000px;padding:0;gap:0}.jw .hd{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:4}.jw .hd>div:first-child{flex:1;min-width:200px}.jw .bd{padding:16px 20px 20px;display:grid;gap:18px}
+.jw .box,.jw .bd{grid-template-columns:minmax(0,1fr)}.jw .box>*,.jw .bd>*{min-width:0}.jw .tws{overflow-x:auto;max-width:100%}
 .jw .dh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.jw table td{white-space:normal}
+#jorBox svg text.km,.jw svg text.km{font-size:10.5px;font-weight:600;fill:var(--ink-2);paint-order:stroke;stroke:var(--card);stroke-width:4px}.jr{font-size:12.5px;font-weight:600;color:var(--teal-ink)}
 .jdet summary{cursor:pointer;font-weight:700;color:var(--navy)}.jdet p{margin:8px 0 0;max-width:90ch;font-size:13px}
 @media(max-width:900px){#jorBox>.kp{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.jwa{grid-template-columns:1fr}}
