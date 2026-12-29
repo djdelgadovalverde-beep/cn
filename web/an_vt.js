@@ -33,7 +33,7 @@
     const tabla = tp === 'vis' ? 'visitas' : 'tareas';
     const cols = tp === 'vis' ? 'id,fecha,region,gerencia,supervisor,ecm,codigo_cliente,cliente,estado,categoria,detalle' : 'id,fecha,region,supervisor,ecm,codigo_cliente,cliente,pilar,descripcion,estado,categoria,es_frio,detalle';
     const aplicar = (q, cs) => { Object.entries(sv).forEach(([kk, v]) => { if (cs.includes(kk)) q = q.in(SVC[kk], v); }); return q; };
-    const [rows, js] = await Promise.all([CN.fetchPar((o) => aplicar(sb.from(tabla).select(cols, o).gte('fecha', d).lte('fecha', h), ['reg', 'ger', 'sup', 'ecm']).order('id')),
+    const [rows, js] = await Promise.all([CN.fetchPar((o) => aplicar(sb.from(tabla).select(cols, o).gte('fecha', d).lte('fecha', h), ['reg', 'ger', 'sup', 'ecm']).order('fecha').order('id')),
       CN.fetchPar((o) => aplicar(sb.from('justificaciones').select('id,registro_id,motivo,responsable,observacion,estado,creado_en,revisado_en', o).eq('tipo', tp).gte('fecha', d).lte('fecha', h), ['sup', 'ecm']).order('id'))]);
     const J = {}; js.forEach((j) => (J[j.registro_id] = j));
     const R = CN.sinOff(rows).map((x) => {

@@ -166,6 +166,14 @@
     return { data: out, desc };
   }
 
+  /* el reporte de tareas puede venir de todo el país: se queda lo de los ECM de «Equipo ECM» y lo de sus mismos grupos de supervisión (así entra un ECM nuevo del equipo) */
+  function soloEquipo(rows, E) {
+    if (!Object.keys(E).length) return { rows, ajenas: 0, ecms: 0 };
+    const ec = (r) => ecmNorm(TXT(g(r, 'SectorDesarrollo'))), gr = (r) => norm(TXT(g(r, 'GrupoSupervision'))), G = new Set(); rows.forEach((r) => { if (E[ec(r)] && gr(r)) G.add(gr(r)); });
+    const fuera = new Set(), out = rows.filter((r) => { const e = ec(r); if (!e || E[e] || G.has(gr(r))) return true; fuera.add(e); return false; });
+    return { rows: out, ajenas: rows.length - out.length, ecms: fuera.size };
+  }
+
   /* comparación como igual_ del sistema anterior; los campos "derivados" no se pisan con vacíos */
   const DERIV = { visitas: ['supervisor', 'cliente'], tareas: ['supervisor', 'url_link', 'region'] };
   const COMP = { visitas: ['fecha', 'region', 'gerencia', 'supervisor', 'ecm', 'codigo_cliente', 'cliente', 'estado', 'categoria', 'programadas'], tareas: ['fecha', 'region', 'supervisor', 'ecm', 'codigo_cliente', 'cliente', 'pilar', 'descripcion', 'estado', 'resultado', 'categoria', 'es_frio', 'url_imagen', 'url_link'] };
@@ -197,9 +205,9 @@
     const sz = 1000;
     for (let i = 0; i < data.length; i += sz) {
       const lote = data.slice(i, i + sz); say(`${COMPARA.includes(modo) ? 'Comparando' : 'Cargando'} ${NOMBRE[tp].toLowerCase()}: ${Math.min(i + sz, data.length)} de ${data.length}…`);
-      if (!COMPARA.includes(modo)) { const { error } = await sb.from(tabla).upsert(lote, { onConflict: 'id' }); if (error) throw error; res.nuevas += lote.length; continue; }
+      if (!COMPARA.includes(modo)) { await conReintento(() => sb.from(tabla).upsert(lote, { onConflict: 'id' })); res.nuevas += lote.length; continue; }
       const ex = {};
-      for (const ids of chunks(lote.map((x) => x.id), 300)) { const { data: e, error } = await sb.from(tabla).select('*').in('id', ids); if (error) throw error; e.forEach((x) => (ex[x.id] = x)); }
+      for (const ids of chunks(lote.map((x) => x.id), 300)) { const { data: e } = await conReintento(() => sb.from(tabla).select('*').in('id', ids)); e.forEach((x) => (ex[x.id] = x)); }
       const cambios = [], aE = [];
       lote.forEach((n) => {
         const o = ex[n.id]; if (!o) { if (modo === 'act') { res.omitidas++; return; } cambios.push(n); res.nuevas++; return; }
@@ -211,7 +219,7 @@
         cambios.push(m); res.actualizadas++;
       });
       if (aE.length) for (const ids of chunks(aE, 300)) { const { data: j } = await sb.from('justificaciones').select('registro_id').eq('tipo', tp).in('registro_id', ids); res.motivoEfectivas += (j || []).length; }
-      if (cambios.length) { const { error } = await sb.from(tabla).upsert(cambios, { onConflict: 'id' }); if (error) throw error; }
+      if (cambios.length) await conReintento(() => sb.from(tabla).upsert(cambios, { onConflict: 'id' }));
     }
     return res;
   }
@@ -370,7 +378,7 @@
     if (r.tp === 'enl') return `<p><b>${NOMBRE.enl}</b>: ${fN(r.registros)} visitas no efectivas con enlaces · ${fN(r.coinciden)} filas coinciden (${fN(r.porNombre)} por parecido de nombre) · ${fN(r.efectivas)} eran de visitas efectivas (omitidas) · ${fN(r.sinMatch)} sin visita correspondiente${r.ejemplos.length ? `<br><span class="note">Cruces por nombre: ${esc(r.ejemplos.join(' · '))}</span>` : ''}</p>`;
     if (r.node) return `<div class="nodo" data-n="${RES.indexOf(r)}"><b>${esc(NOMBRE[r.tp])}</b>: </div>`;
     if (r.texto) return `<p><b>${esc(NOMBRE[r.tp] || r.tp)}</b>: ${esc(r.texto)}</p>`;
-    return `<p><b>${esc(NOMBRE[r.tp])}</b>${r.desde ? ` (${r.desde} → ${r.hasta})` : ''}: ${fN(r.nuevas)} nuevas · ${fN(r.actualizadas)} actualizadas · ${fN(r.iguales)} sin cambios${r.borradas ? ` · ${fN(r.borradas)} borradas` : ''}${r.omitidas ? ` · ${fN(r.omitidas)} nuevas sin agregar (modo «Solo actualizar»)` : ''}${r.descartadas ? ` · ${fN(r.descartadas)} filas omitidas` : ''}
+    return `<p><b>${esc(NOMBRE[r.tp])}</b>${r.desde ? ` (${r.desde} → ${r.hasta})` : ''}: ${fN(r.nuevas)} nuevas · ${fN(r.actualizadas)} actualizadas · ${fN(r.iguales)} sin cambios${r.borradas ? ` · ${fN(r.borradas)} borradas` : ''}${r.omitidas ? ` · ${fN(r.omitidas)} nuevas sin agregar (modo «Solo actualizar»)` : ''}${r.descartadas ? ` · ${fN(r.descartadas)} filas omitidas` : ''}${r.ajenas ? `<br>No se cargaron ${fN(r.ajenas)} tareas de ${fN(r.ajenasEcm)} ECM que no son de tu equipo. Si alguno lo es, agrégalo en «Equipo ECM» y vuelve a subir el archivo.` : ''}
       ${tr.length ? `<br>Cambios de estado: ${tr.map(([k, n]) => { const [a, b] = k.split('>'); return `${fN(n)} de ${L(a)} → ${L(b)}`; }).join(' · ')}` : ''}
       ${r.motivoEfectivas ? `<br>${fN(r.motivoEfectivas)} ya tenían motivo y ahora son efectivas: el motivo se conserva, pero ya no cuenta.` : ''}${r.propagado ? `<br><span class="note">Supervisor aplicado en: ${Object.entries(r.propagado).map(([k, v]) => `${k} ${fN(v)}`).join(' · ')}</span>` : ''}</p>`;
   }
@@ -423,9 +431,10 @@
         else if (tp === 'vis') r = await cargarVT('vis', c.rows, modo, say, A);
         else if (tp === 'tar') {
           let re; try { re = new RegExp(S.cfg.frio_regex || 'FRIO|EQUIPO'); } catch (e) { re = /FRIO|EQUIPO/; }
-          const cods = [...new Set(c.rows.map((x) => TXT(g(x, 'CodigoCliente'))).filter((x) => x && !(A.R[x] && A.R[x].region)))], regCli = {};
+          const eq = soloEquipo(c.rows, A.E); if (!eq.rows.length) throw new Error('Ninguna tarea del archivo es de tu equipo: sus ECM no están en «Equipo ECM». No se cargó nada.');
+          const cods = [...new Set(eq.rows.map((x) => TXT(g(x, 'CodigoCliente'))).filter((x) => x && !(A.R[x] && A.R[x].region)))], regCli = {};
           for (const part of chunks(cods, 400)) { const { data } = await sb.rpc('regiones_clientes', { p_codigos: part }); (data || []).forEach((x) => (regCli[x.codigo] = x.region)); }
-          r = await cargarVT('tar', c.rows, modo, say, A, { re, regCli });
+          r = await cargarVT('tar', eq.rows, modo, say, A, { re, regCli }); r.ajenas = eq.ajenas; r.ajenasEcm = eq.ecms;
         }
         else if (tp === 'nov') r = await cargarNovedades(c.rows, say, ['act', 'add', 'todo'].includes(modo) ? modo : 'ambos');
         else if (tp === 'enl') r = await cargarEnlaces(c.rows, say);
@@ -433,7 +442,7 @@
         else if (tp === 'pre' || tp === 'pro' || tp === 'chk') { if (!CN.cargarPrecios) throw new Error('El módulo de precios no está disponible.'); r = await CN.cargarPrecios(tp, c.rows, c.orig, say); }
         else if (tp === 'meta') { if (!window.CN.cargarMetas) throw new Error('El módulo de metas no está disponible.'); r = await window.CN.cargarMetas(c.rows, say); }
         RES.push(r); if (r.estadoTxt) { const o = document.createElement('div'); o.textContent = r.estadoTxt; RES.push({ tp: 'pdv', node: o, filas: null }); }
-        await sb.from('cargas').insert({ tipo: tp === 'enc' ? 'enc' : tp, modo: tp === 'vis' || tp === 'tar' ? modo : null, archivo: c.file.name.slice(0, 200), filas: r.filas || null, nuevas: r.nuevas || null, actualizadas: r.actualizadas || null, iguales: r.iguales || null, borradas: r.borradas || null, detalle: { trans: r.trans || null, motivoEfectivas: r.motivoEfectivas || null } });
+        await sb.from('cargas').insert({ tipo: tp === 'enc' ? 'enc' : tp, modo: tp === 'vis' || tp === 'tar' ? modo : null, archivo: c.file.name.slice(0, 200), filas: r.filas || null, nuevas: r.nuevas || null, actualizadas: r.actualizadas || null, iguales: r.iguales || null, borradas: r.borradas || null, detalle: { trans: r.trans || null, motivoEfectivas: r.motivoEfectivas || null, ajenas: r.ajenas || undefined } });
       }
       if (L.some((x) => x.tp === 'vis')) { try { const { data: np } = await sb.rpc('ubic_promover'); if (np) toast(`${np} ubicación(es) nueva(s) pasaron a ser la oficial porque el PDV ya salió efectivo.`); } catch (e) { /* no es crítico */ } }
       if (L.some((x) => ['rut', 'vis', 'tar', 'enc', 'gan'].includes(x.tp))) { /* el estado de los PDV sigue a los datos que se suben */
