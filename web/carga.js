@@ -166,12 +166,10 @@
     return { data: out, desc };
   }
 
-  /* el reporte de tareas puede venir de todo el país: se queda lo de los ECM de «Equipo ECM» y lo de sus mismos grupos de supervisión (así entra un ECM nuevo del equipo) */
-  function soloEquipo(rows, E) {
-    if (!Object.keys(E).length) return { rows, ajenas: 0, ecms: 0 };
-    const ec = (r) => ecmNorm(TXT(g(r, 'SectorDesarrollo'))), gr = (r) => norm(TXT(g(r, 'GrupoSupervision'))), G = new Set(); rows.forEach((r) => { if (E[ec(r)] && gr(r)) G.add(gr(r)); });
-    const fuera = new Set(), out = rows.filter((r) => { const e = ec(r); if (!e || E[e] || G.has(gr(r))) return true; fuera.add(e); return false; });
-    return { rows: out, ajenas: rows.length - out.length, ecms: fuera.size };
+  /* el reporte de tareas puede venir de todo el país: solo se cargan los códigos ECM (los ECB y demás son de otros equipos) */
+  function soloEcm(rows) {
+    const fuera = new Set(), out = rows.filter((r) => { const e = ecmNorm(TXT(g(r, 'SectorDesarrollo'))); if (!e || /^ECM/.test(e)) return true; fuera.add(e); return false; });
+    return { rows: out, ajenas: rows.length - out.length, codigos: fuera.size };
   }
 
   /* comparación como igual_ del sistema anterior; los campos "derivados" no se pisan con vacíos */
@@ -378,7 +376,7 @@
     if (r.tp === 'enl') return `<p><b>${NOMBRE.enl}</b>: ${fN(r.registros)} visitas no efectivas con enlaces · ${fN(r.coinciden)} filas coinciden (${fN(r.porNombre)} por parecido de nombre) · ${fN(r.efectivas)} eran de visitas efectivas (omitidas) · ${fN(r.sinMatch)} sin visita correspondiente${r.ejemplos.length ? `<br><span class="note">Cruces por nombre: ${esc(r.ejemplos.join(' · '))}</span>` : ''}</p>`;
     if (r.node) return `<div class="nodo" data-n="${RES.indexOf(r)}"><b>${esc(NOMBRE[r.tp])}</b>: </div>`;
     if (r.texto) return `<p><b>${esc(NOMBRE[r.tp] || r.tp)}</b>: ${esc(r.texto)}</p>`;
-    return `<p><b>${esc(NOMBRE[r.tp])}</b>${r.desde ? ` (${r.desde} → ${r.hasta})` : ''}: ${fN(r.nuevas)} nuevas · ${fN(r.actualizadas)} actualizadas · ${fN(r.iguales)} sin cambios${r.borradas ? ` · ${fN(r.borradas)} borradas` : ''}${r.omitidas ? ` · ${fN(r.omitidas)} nuevas sin agregar (modo «Solo actualizar»)` : ''}${r.descartadas ? ` · ${fN(r.descartadas)} filas omitidas` : ''}${r.ajenas ? `<br>No se cargaron ${fN(r.ajenas)} tareas de ${fN(r.ajenasEcm)} ECM que no son de tu equipo. Si alguno lo es, agrégalo en «Equipo ECM» y vuelve a subir el archivo.` : ''}
+    return `<p><b>${esc(NOMBRE[r.tp])}</b>${r.desde ? ` (${r.desde} → ${r.hasta})` : ''}: ${fN(r.nuevas)} nuevas · ${fN(r.actualizadas)} actualizadas · ${fN(r.iguales)} sin cambios${r.borradas ? ` · ${fN(r.borradas)} borradas` : ''}${r.omitidas ? ` · ${fN(r.omitidas)} nuevas sin agregar (modo «Solo actualizar»)` : ''}${r.descartadas ? ` · ${fN(r.descartadas)} filas omitidas` : ''}${r.ajenas ? `<br>No se cargaron ${fN(r.ajenas)} tareas de ${fN(r.ajenasCod)} códigos que no son ECM (otros equipos).` : ''}
       ${tr.length ? `<br>Cambios de estado: ${tr.map(([k, n]) => { const [a, b] = k.split('>'); return `${fN(n)} de ${L(a)} → ${L(b)}`; }).join(' · ')}` : ''}
       ${r.motivoEfectivas ? `<br>${fN(r.motivoEfectivas)} ya tenían motivo y ahora son efectivas: el motivo se conserva, pero ya no cuenta.` : ''}${r.propagado ? `<br><span class="note">Supervisor aplicado en: ${Object.entries(r.propagado).map(([k, v]) => `${k} ${fN(v)}`).join(' · ')}</span>` : ''}</p>`;
   }
@@ -431,10 +429,10 @@
         else if (tp === 'vis') r = await cargarVT('vis', c.rows, modo, say, A);
         else if (tp === 'tar') {
           let re; try { re = new RegExp(S.cfg.frio_regex || 'FRIO|EQUIPO'); } catch (e) { re = /FRIO|EQUIPO/; }
-          const eq = soloEquipo(c.rows, A.E); if (!eq.rows.length) throw new Error('Ninguna tarea del archivo es de tu equipo: sus ECM no están en «Equipo ECM». No se cargó nada.');
+          const eq = soloEcm(c.rows); if (!eq.rows.length) throw new Error('El archivo no trae tareas de ningún código ECM. No se cargó nada.');
           const cods = [...new Set(eq.rows.map((x) => TXT(g(x, 'CodigoCliente'))).filter((x) => x && !(A.R[x] && A.R[x].region)))], regCli = {};
           for (const part of chunks(cods, 400)) { const { data } = await sb.rpc('regiones_clientes', { p_codigos: part }); (data || []).forEach((x) => (regCli[x.codigo] = x.region)); }
-          r = await cargarVT('tar', eq.rows, modo, say, A, { re, regCli }); r.ajenas = eq.ajenas; r.ajenasEcm = eq.ecms;
+          r = await cargarVT('tar', eq.rows, modo, say, A, { re, regCli }); r.ajenas = eq.ajenas; r.ajenasCod = eq.codigos;
         }
         else if (tp === 'nov') r = await cargarNovedades(c.rows, say, ['act', 'add', 'todo'].includes(modo) ? modo : 'ambos');
         else if (tp === 'enl') r = await cargarEnlaces(c.rows, say);

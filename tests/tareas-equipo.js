@@ -1,4 +1,4 @@
-/* Carga de tareas: un reporte de todo el país solo deja las del equipo; un corte del servidor se reintenta. */
+/* Carga de tareas: un reporte de todo el país solo deja las de códigos ECM; un corte del servidor se reintenta. */
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path'), http = require('http'), os = require('os');
 const WEB = path.join(__dirname, '..', 'web'), NM = path.join(__dirname, '..', 'node_modules'), XLSX = require(path.join(NM, 'xlsx'));
 const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], f = path.join(WEB, u === '/' ? 'index.html' : u); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : 'text/html' }); r.end(fs.readFileSync(f)); });
@@ -12,8 +12,8 @@ const libro = (n, F) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_appe
   /* el primer guardado de tareas falla como cuando Supabase corta por tiempo */
   await p.evaluate(() => { const o = sb.from.bind(sb); window.__cortes = 0; sb.from = (t) => { const q = o(t); if (t === 'tareas') { const u = q.upsert.bind(q); q.upsert = (...a) => (window.__cortes++ === 0 ? Promise.resolve({ data: null, status: 500, error: { code: '57014', message: 'canceling statement due to statement timeout' } }) : u(...a)); } return q; }; });
   const n0 = await p.evaluate(() => window.__DB.tareas.length);
-  const F = [fila('ECM001', 'UIO KKAA', '1001', 'a'), fila('ECM002', 'UIO KKAA', '1002', 'b'), fila('ECM999', 'UIO KKAA', '1003', 'c'), ...Array.from({ length: 40 }, (_, i) => fila('ECB' + (200 + i % 7), 'EC DAULE', '9' + i, 'z' + i))];
+  const F = [fila('ECM001', 'UIO KKAA', '1001', 'a'), fila('ECM002', 'UIO KKAA', '1002', 'b'), fila('ECM999', 'UIO KKAA', '1003', 'c'), fila('ECBA32', 'UIO KKAA', '1004', 'd'), ...Array.from({ length: 40 }, (_, i) => fila('ECB' + (200 + i % 7), 'EC DAULE', '9' + i, 'z' + i))];
   const tx = await subir(libro('tareas-pais.xlsx', F)), T = await p.evaluate((n) => window.__DB.tareas.slice(n).map((x) => x.ecm).sort(), n0);
-  ok('solo entran las del equipo (y el ECM nuevo del mismo grupo)', T.join() === 'ECM001,ECM002,ECM999', T.join()); ok('reintenta tras un corte', (await p.evaluate(() => window.__cortes)) === 2); ok('avisa cuántas no se cargaron', /No se cargaron 40 tareas de 7 ECM/.test(tx));
-  const t2 = await subir(libro('tareas-ajenas.xlsx', F.slice(3))); ok('archivo sin nadie del equipo: avisa y no carga', /Ninguna tarea del archivo es de tu equipo/.test(t2) && (await p.evaluate(() => window.__DB.tareas.length)) === n0 + 3);
+  ok('solo entran códigos ECM (ni un ECB del mismo grupo)', T.join() === 'ECM001,ECM002,ECM999', T.join()); ok('reintenta tras un corte', (await p.evaluate(() => window.__cortes)) === 2); ok('avisa cuántas no se cargaron', /No se cargaron 41 tareas de 8 códigos que no son ECM/.test(tx));
+  const t2 = await subir(libro('tareas-ajenas.xlsx', F.slice(3))); ok('archivo sin ningún ECM: avisa y no carga', /no trae tareas de ningún código ECM/.test(t2) && (await p.evaluate(() => window.__DB.tareas.length)) === n0 + 3);
   console.log('fallas:', mal, '· errores:', errs.length, errs.slice(0, 3)); await b.close(); srv.close(); process.exit(mal || errs.length ? 1 : 0); })();
