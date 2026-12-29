@@ -8,7 +8,7 @@
   const ESTL = { pend: 'Pendiente', gest: 'En gestión', js: 'Justificada sin foto', jf: 'Justificada con foto / Involves' };
   const TABS = [['asignar', 'Asignar motivos'], ['rei', 'PDV reincidentes'], ['reg', 'Justificaciones registradas']];
   const hoy = () => new Date().toISOString().slice(0, 10), add = (d, k) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
-  const RG = { tipo: 'vis', tab: 'asignar', from: '', to: '', est: 'pend', cat: [], dia: [], sup: [], ecm: [], dur: [], q: '', rei: false, rmin: 2, sg: false, page: 0, cli: '' };
+  const RG = { tipo: 'vis', tab: 'asignar', from: '', to: '', est: 'pend', cat: [], dia: [], sup: [], ecm: [], dur: [], q: '', rei: false, rmin: 2, sg: false, page: 0, cli: '', ef: false };
   const DATA = {}, DIRTY = {}, SEL = new Set(), PG = 25, WAG = { o: '', q: '¿Me ayudas indicando cuál fue el motivo? Gracias' }, WAO = {}; let REGLAS = null, UB = null, REIC = new Map(), PJ = {}, HOST = null, ROWS = {};
   const ECMI = () => Object.fromEntries((S.ecmMap || []).map((e) => [ecmNorm(e.ecm), [e.nombre || '', e.telefono || '']]));
   const ymd = (d) => String(d).slice(5, 10).split('-').reverse().join('/');
@@ -42,7 +42,7 @@
     if (!UB) UB = Object.fromEntries(((await sb.from('ubicaciones').select('*')).data || []).map((u) => [u.codigo, u]));
     const EV = new Map(), GE = new Map(), LK = new Set(); E.forEach((x) => EV.set(x.registro_id, (EV.get(x.registro_id) || 0) + 1)); G.forEach((x) => GE.set(x.registro_id, x.obs || '')); L.forEach((x) => LK.add(x.visita_id));
     const R = V.R.filter((r) => r.c !== 'E'); R.forEach((r) => (ROWS[r.id] = r));
-    return (DATA[tp] = { k, R, EV, GE, LK });
+    return (DATA[tp] = { k, R, EF: V.R.filter((r) => r.c === 'E'), EV, GE, LK });
   }
   const D_ = () => DATA[RG.tipo];
   const cMot = (r) => (DIRTY[r.id] ? DIRTY[r.id].m : (r.j ? r.j.motivo : '')), cObs = (r) => (DIRTY[r.id] ? DIRTY[r.id].o : (r.j ? r.j.observacion || '' : ''));
@@ -73,6 +73,10 @@
     if (sk('est')) return L; if (RG.q) { const q = norm(RG.q); L = L.filter((r) => norm(r.cn + r.cli + r.ecm + r.jus).includes(q)); }
     if (RG.rei) L = L.filter(isRei); if (RG.est === 'done') L = L.filter((r) => cMot(r)); else if (RG.est !== 'all') L = L.filter((r) => estOf(r) === RG.est);
     if (RG.sg) L = L.filter((r) => !cMot(r) && sugerir(r)); return L;
+  }
+  /* efectivas del periodo para el Excel: siguen los filtros de fecha, supervisor, ECM, cliente, duración y búsqueda (estado, categoría, reincidentes y sugeridos son solo de las no efectivas) */
+  function efFil() {
+    const q = norm(RG.q); return D_().EF.filter((r) => inA(RG.dia, r.d.slice(8)) && (!RG.cli || r.cli === RG.cli) && inA(RG.sup, r.sup) && inA(RG.ecm, r.ecm) && (RG.tipo !== 'vis' || !RG.dur.length || RG.dur.some((v) => durOk(v, r))) && (!RG.q || norm(r.cn + r.cli + r.ecm + r.jus).includes(q)));
   }
   /* duración: «37 seg» si dura menos de un minuto, «30 min» si son minutos exactos y «30:50» (min:seg) si además trae segundos */
   const durTxt = (min) => { if (min == null || isNaN(min)) return ''; const t = Math.round(min * 60), m = Math.floor(t / 60), sg = t % 60; return m === 0 ? sg + ' seg' : sg === 0 ? m + ' min' : m + ':' + String(sg).padStart(2, '0'); };
@@ -231,7 +235,7 @@
         ${tp === 'vis' ? VZ.msel('dur', 'Duración', [['0-2', '< 2 min'], ['2-10', '2 a 10 min'], ['10-30', '10 a 30 min'], ['30-60', '30 a 60 min'], ['60-90', '60 a 90 min'], ['90-', '> 90 min'], ['nd', 'Sin dato']], RG.dur) : ''}${sups.length > 1 ? VZ.msel('sup', 'Supervisor', sups, RG.sup) : ''}${VZ.msel('ecm', tp === 'vis' ? 'BDR' : 'ECM', ecms, RG.ecm)}<label>Buscar<input data-rg="q" value="${esc(RG.q)}" placeholder="Cliente, código o ECM"></label>
         <label class="mso" style="flex-direction:row"><input type="checkbox" data-rgc="rei" ${RG.rei ? 'checked' : ''}> Solo reincidentes (≥ <input type="number" data-rg="rmin" min="2" value="${RG.rmin}" style="width:56px;min-height:32px"> días)</label><label class="mso" style="flex-direction:row"><input type="checkbox" data-rgc="sg" ${RG.sg ? 'checked' : ''}> Con motivo sugerido (${sugN})</label></div>
       <div class="bar card" style="padding:10px;margin:0 0 10px"><b>${SEL.size}</b> seleccionados<label>Asignar motivo<select id="bm">${motOpts(tp, '')}</select></label><label>Observación<input id="bo" maxlength="250" placeholder="Opcional, para todos" style="min-width:220px"></label>
-        <button data-act="xls" title="Descarga en Excel los registros que ves con los filtros actuales (todas las páginas)">⬇ Excel · ${fN(L.length)} filtrados</button><button data-act="bulk" class="pri" ${SEL.size ? '' : 'disabled'}>Aplicar a seleccionados</button><button data-act="obsb" ${SEL.size ? '' : 'disabled'} title="Aplica solo la observación a los que ya tienen motivo">📝 Observación</button><button data-act="selall">Seleccionar los ${fN(L.length)} filtrados</button><button data-act="clr" ${SEL.size ? '' : 'disabled'}>Limpiar</button>
+        <button data-act="xls" title="Descarga en Excel los registros que ves con los filtros actuales (todas las páginas)${RG.ef ? ', más las efectivas' : ''}">⬇ Excel · ${fN(L.length)} filtrados${RG.ef ? ` + ${fN(efFil().length)} efectivas` : ''}</button><label class="mso" style="flex-direction:row" title="Agrega al Excel las ${tp === 'vis' ? 'visitas' : 'tareas'} efectivas con los mismos filtros de fecha, supervisor, ECM, duración y búsqueda. No cambia la tabla."><input type="checkbox" data-rgc="ef" ${RG.ef ? 'checked' : ''}> Incluir efectivas en el Excel</label><button data-act="bulk" class="pri" ${SEL.size ? '' : 'disabled'}>Aplicar a seleccionados</button><button data-act="obsb" ${SEL.size ? '' : 'disabled'} title="Aplica solo la observación a los que ya tienen motivo">📝 Observación</button><button data-act="selall">Seleccionar los ${fN(L.length)} filtrados</button><button data-act="clr" ${SEL.size ? '' : 'disabled'}>Limpiar</button>
         <button data-act="wa" ${SEL.size ? '' : 'disabled'}>💬 WhatsApp a los ECM</button><button data-act="gest" ${SEL.size ? '' : 'disabled'}>Marcar «en gestión»</button><button data-act="ungest" ${SEL.size ? '' : 'disabled'}>Devolver a pendientes</button><button data-act="foto" ${SEL.size ? '' : 'disabled'}>📎 Una foto para todos</button>${sugN ? `<button data-act="sgall">💡 Aplicar los ${sugN} sugeridos</button>` : ''}</div>
       <div class="card" style="padding:0"><div class="tws"><table class="rt"><thead><tr><th><input type="checkbox" aria-label="Seleccionar todas las filas de esta página" data-selpg ${P.length && P.every((r) => SEL.has(r.id)) ? 'checked' : ''}></th><th>${tp === 'vis' ? 'Fecha / min' : 'Fecha'}</th><th>${tp === 'vis' ? 'BDR' : 'ECM'}</th><th>Cliente</th><th>Categoría</th><th>${tp === 'vis' ? 'Justificación escrita' : 'Tarea'}</th><th>Motivo</th><th>Observación</th><th>Resp. / estado</th><th>Evidencia</th></tr></thead>
         <tbody>${P.map((r) => fila(r, tp)).join('') || `<tr><td colspan="12" class="note" style="text-align:center;padding:24px">Nada por mostrar con estos filtros.</td></tr>`}</tbody></table></div></div>
@@ -241,25 +245,27 @@
   /* descarga en Excel lo que está filtrado (todas las páginas, no solo la visible) */
   async function exportarXls() {
     await CN.lib('xlsx');
-    const tp = RG.tipo, d = D_(), L = regFil().sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.ecm.localeCompare(b.ecm))); if (!L.length) return toast('No hay registros con estos filtros.');
+    const tp = RG.tipo, d = D_(), L = [...regFil(), ...(RG.ef ? efFil() : [])].sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.ecm.localeCompare(b.ecm))); if (!L.length) return toast('No hay registros con estos filtros.');
     const I = ECMI(), head = ['Fecha', ...(tp === 'vis' ? ['Duración (min:seg)'] : []), tp === 'vis' ? 'BDR' : 'ECM', 'Nombre ECM', 'Supervisor', 'Código cliente', 'Cliente', 'Categoría', 'Estado', ...(tp === 'vis' ? ['Justificación escrita'] : ['Tarea', 'Pilar', 'Justificación de la tarea']), 'Motivo', 'Responsable', 'Observación', 'Fotos (cantidad)', 'Fotos (enlaces)', 'Enlaces de Involves', 'Ubicación (Google Maps)', 'GPS nuevo pendiente', 'Distancia al GPS nuevo', 'Novedad (encuesta)', 'Comentario de la novedad', 'Fotos de la novedad', 'Ubicación indicada en la novedad', 'Distancia punto ECM vs original', 'Código SAP real', 'Nombre del PDV real', 'Gestión (WhatsApp)', 'Reincidente'];
     toast('Preparando Excel con fotos, enlaces y ubicación…');
     const trozos = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; }, FT = new Map(), IV = new Map();
     try {
       const idsF = L.filter((r) => (d.EV.get(r.id) || 0) > 0).map((r) => r.id), idsL = tp === 'vis' ? L.filter((r) => d.LK.has(r.id)).map((r) => r.id) : L.map((r) => r.id);
-      await Promise.all([...trozos(idsF, 100).map(async (ch) => {
-        const { data } = await sb.from('evidencias').select('registro_id,path').eq('tipo', tp).in('registro_id', ch).order('creado_en'); const E = data || []; if (!E.length) return;
+      /* de 6 en 6 consultas: con las efectivas pueden ser miles de registros */
+      const cola = [...trozos(idsF, 100).map((ch) => async () => {
+        const { data } = await CN.conReintento(() => sb.from('evidencias').select('registro_id,path').eq('tipo', tp).in('registro_id', ch).order('creado_en')); const E = data || []; if (!E.length) return;
         const { data: su } = await sb.storage.from('evidencias').createSignedUrls([...new Set(E.map((x) => x.path))], 604800), U = new Map((su || []).map((x) => [x.path, x.signedUrl]));
         E.forEach((x) => { if (U.get(x.path)) (FT.get(x.registro_id) || FT.set(x.registro_id, []).get(x.registro_id)).push(U.get(x.path)); });
-      }), ...trozos(idsL, 100).map(async (ch) => {
-        if (tp === 'vis') { const { data } = await sb.from('enlaces').select('visita_id,efectividad,check_in,check_out,foto_antes,foto_despues').in('visita_id', ch); (data || []).forEach((x) => IV.set(x.visita_id, [['Efectividad', x.efectividad], ['Check-in', x.check_in], ['Check-out', x.check_out], ['Foto antes', x.foto_antes], ['Foto después', x.foto_despues]].flatMap(([l, v]) => urls(v).map((u) => l + ': ' + u)))); }
-        else { const { data } = await sb.from('tareas').select('id,url_imagen,url_link').in('id', ch); (data || []).forEach((x) => IV.set(x.id, [...urls(x.url_imagen).map((u) => 'Imagen: ' + u), ...urls(x.url_link).map((u) => 'Link: ' + u)])); }
-      })]);
+      }), ...trozos(idsL, 100).map((ch) => async () => {
+        if (tp === 'vis') { const { data } = await CN.conReintento(() => sb.from('enlaces').select('visita_id,efectividad,check_in,check_out,foto_antes,foto_despues').in('visita_id', ch)); (data || []).forEach((x) => IV.set(x.visita_id, [['Efectividad', x.efectividad], ['Check-in', x.check_in], ['Check-out', x.check_out], ['Foto antes', x.foto_antes], ['Foto después', x.foto_despues]].flatMap(([l, v]) => urls(v).map((u) => l + ': ' + u)))); }
+        else { const { data } = await CN.conReintento(() => sb.from('tareas').select('id,url_imagen,url_link').in('id', ch)); (data || []).forEach((x) => IV.set(x.id, [...urls(x.url_imagen).map((u) => 'Imagen: ' + u), ...urls(x.url_link).map((u) => 'Link: ' + u)])); }
+      })];
+      await Promise.all(Array.from({ length: 6 }, async () => { while (cola.length) await cola.shift()(); }));
     } catch (e) { return fail(e); }
-    const rows = L.map((r) => { const m = cMot(r), e = ESTL[estOf(r)], ub = UB[r.cli];
-      return [r.d, ...(tp === 'vis' ? [durTxt(r.min)] : []), r.ecm, (I[r.ecm] || [])[0] || '', r.sup || '', r.cli, r.cn, CATLX[tp][r.c] || r.c, e,
+    const rows = L.map((r) => { const efe = r.c === 'E', m = efe ? '' : cMot(r), e = efe ? 'Efectiva' : ESTL[estOf(r)], ub = UB[r.cli];
+      return [r.d, ...(tp === 'vis' ? [durTxt(r.min)] : []), r.ecm, (I[r.ecm] || [])[0] || '', r.sup || '', r.cli, r.cn, efe ? 'Efectiva' : CATLX[tp][r.c] || r.c, e,
         ...(tp === 'vis' ? [r.jus === 'SIN JUSTIFICACIÓN' ? (r.jtxt || '') : r.jus + (r.jtxt ? ' · ' + r.jtxt : '')] : [r.task || '', r.pil || '', r.jus && r.jus !== 'SIN JUSTIFICACIÓN' ? r.jus : '']),
-        m || '', respRow(r) || '', cObs(r) || '', d.EV.get(r.id) || 0, (FT.get(r.id) || []).join('\n'), (IV.get(r.id) || []).join('\n'), ub ? CN.mapa(ub.lat, ub.lng) : '', ub && ub.lat_nueva != null ? CN.mapa(ub.lat_nueva, ub.lng_nueva) : '', ub && ub.lat_nueva != null ? CN.distTxt(ub.dist_m) : '', ...((nv) => [nv ? nv.novedad : '', nv ? nv.comentario || '' : '', nv ? urlsDe(nv.fotos).join('\n') : '', nv ? (urlsDe(nv.maps).join('\n') || nv.maps || '') : '', nv && nv.lat != null && ub && ub.lat != null ? CN.distTxt(CN.distM(ub.lat, ub.lng, nv.lat, nv.lng)) : '', nv ? nv.codigo_real || '' : '', nv ? nv.nombre_real || '' : ''])(novDe(r)), d.GE.get(r.id) || '', isRei(r) ? 'Sí' : 'No']; });
+        m || '', efe ? '' : respRow(r) || '', efe ? '' : cObs(r) || '', d.EV.get(r.id) || 0, (FT.get(r.id) || []).join('\n'), (IV.get(r.id) || []).join('\n'), ub ? CN.mapa(ub.lat, ub.lng) : '', ub && ub.lat_nueva != null ? CN.mapa(ub.lat_nueva, ub.lng_nueva) : '', ub && ub.lat_nueva != null ? CN.distTxt(ub.dist_m) : '', ...((nv) => [nv ? nv.novedad : '', nv ? nv.comentario || '' : '', nv ? urlsDe(nv.fotos).join('\n') : '', nv ? (urlsDe(nv.maps).join('\n') || nv.maps || '') : '', nv && nv.lat != null && ub && ub.lat != null ? CN.distTxt(CN.distM(ub.lat, ub.lng, nv.lat, nv.lng)) : '', nv ? nv.codigo_real || '' : '', nv ? nv.nombre_real || '' : ''])(novDe(r)), d.GE.get(r.id) || '', efe ? '' : isRei(r) ? 'Sí' : 'No']; });
     const ws = XLSX.utils.aoa_to_sheet([head, ...rows]), wb = XLSX.utils.book_new(); ws['!cols'] = head.map((h) => ({ wch: /Tarea|Justificación|Observación|Cliente|enlaces|Involves|Maps|novedad|Fotos|Comentario/.test(h) ? 40 : 16 })); ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: head.length - 1 } }) };
     XLSX.utils.book_append_sheet(wb, ws, tp === 'vis' ? 'Visitas' : 'Tareas'); XLSX.writeFile(wb, `asignar_motivos_${tp === 'vis' ? 'visitas' : 'tareas'}_${RG.from || 'inicio'}_${RG.to || 'hoy'}.xlsx`); toast(`Excel descargado: ${fN(rows.length)} registros`);
   }
@@ -288,7 +294,7 @@
     VZ.mselHandler = (id, vals) => { RG[id] = vals; RG.page = 0; if (id === 'sup') RG.ecm = []; render(); };
     VZ.rangeHandler = (a, b) => { RG.from = a; RG.to = b; RG.page = 0; DATA.vis = DATA.tar = null; render(); };
     host.querySelectorAll('[data-rg]').forEach((i) => (i.onchange = () => { const k = i.dataset.rg; RG[k] = k === 'rmin' ? Math.max(2, +i.value || 2) : i.value; RG.page = 0; if (k === 'from' || k === 'to') { DATA.vis = DATA.tar = null; } if (k === 'q') { clearTimeout(i.t); } render(); }));
-    host.querySelectorAll('[data-rgc]').forEach((i) => (i.onchange = () => { RG[i.dataset.rgc] = i.checked; RG.page = 0; render(); }));
+    host.querySelectorAll('[data-rgc]').forEach((i) => (i.onchange = () => { RG[i.dataset.rgc] = i.checked; if (i.dataset.rgc !== 'ef') RG.page = 0; render(); }));
     host.querySelectorAll('[data-rt]').forEach((b) => (b.onclick = () => { RG.tipo = b.dataset.rt; RG.page = 0; SEL.clear(); render(); }));
     host.querySelectorAll('[data-kest]').forEach((b) => (b.onclick = () => { RG.est = b.dataset.kest; RG.page = 0; render(); }));
     host.querySelectorAll('[data-fx]').forEach((b) => (b.onclick = () => { if (b.dataset.fx === 'ecm') RG.ecm = []; else RG.cli = ''; render(); }));
