@@ -5,7 +5,7 @@
   NAV.audit = ['Auditoría de justificaciones', ['admin', 'gerencia', 'supervisor']];
   const tail = { carga: NAV.carga, admin: NAV.admin }; delete NAV.carga; delete NAV.admin; NAV.carga = tail.carga; NAV.admin = tail.admin;
   const TN = { vis: 'Visita', tar: 'Tarea' };
-  const ST = { from: '', to: '', tab: 'mot', tipo: [], sup: [], responsable: '', estado: '', umbralDias: 7, pctCN: 60, tabla: '', accion: '' };
+  const ST = { from: '', to: '', tab: 'mot', tipo: [], sup: [], dia: [], responsable: '', estado: '', umbralDias: 7, pctCN: 60, tabla: '', accion: '' };
   let DATA = null, SUPS = [];
 
   async function cargar() {
@@ -20,7 +20,8 @@
     const R = [...V.R.map((r) => ({ ...r, tp: 'vis' })), ...T.R.map((r) => ({ ...r, tp: 'tar' }))].map((r) => ({ ...r, ev: ev.has(r.tp + '|' + r.id) }));
     DATA = { R };
   }
-  const filtrar = () => DATA.R.filter((r) => (!ST.tipo.length || ST.tipo.includes(r.tp)) && (!ST.sup.length || ST.sup.includes(r.sup)));
+  const enDia = (f) => !ST.dia.length || ST.dia.includes(f.slice(8, 10));
+  const filtrar = () => DATA.R.filter((r) => (!ST.tipo.length || ST.tipo.includes(r.tp)) && (!ST.sup.length || ST.sup.includes(r.sup)) && enDia(r.d));
   const dias = (r) => (r.j && r.j.creado_en ? Math.max(0, Math.round((new Date(r.j.creado_en) - new Date(r.d + 'T00:00:00')) / 864e5)) : null);
   const open = (r) => `<button data-rv="${esc(r.tp + '|' + r.id)}">Revisar</button>`;
 
@@ -37,7 +38,7 @@
   async function evolucion() {
     const hasta = ST.to, d = new Date(hasta + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 11); const desde = d.toISOString().slice(0, 8) + '01';
     const J = await CN.fetchPar((o) => (() => { let q = sb.from('justificaciones').select('tipo,fecha,motivo,responsable,estado,ecm,supervisor', o).gte('fecha', desde).lte('fecha', hasta); if (ST.sup.length) q = q.in('supervisor', ST.sup); if (ST.tipo.length) q = q.in('tipo', ST.tipo); return q.order('id'); })());
-    const L = CN.sinOff(J).filter((x) => (!ST.sup.length || ST.sup.includes(x.supervisor)) && (!ST.tipo.length || ST.tipo.includes(x.tipo))), ms = [...new Set(L.map((x) => x.fecha.slice(0, 7)))].sort();
+    const L = CN.sinOff(J).filter((x) => (!ST.sup.length || ST.sup.includes(x.supervisor)) && (!ST.tipo.length || ST.tipo.includes(x.tipo)) && enDia(x.fecha)), ms = [...new Set(L.map((x) => x.fecha.slice(0, 7)))].sort();
     const top = Object.entries(L.reduce((a, x) => ((a[x.motivo] = (a[x.motivo] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1]).slice(0, 7).map((x) => x[0]);
     const lab = (m) => ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][+m.slice(5) - 1] + ' ' + m.slice(2, 4);
     const segs = top.map((m, i) => ({ n: m, c: COL[i], d: ms.map((k) => L.filter((x) => x.fecha.slice(0, 7) === k && x.motivo === m).length) }));
@@ -92,7 +93,8 @@
     const [{ data, error }, pr] = await Promise.all([q, sb.from('profiles').select('id,usuario,nombre')]); if (error) throw error;
     const U = Object.fromEntries((pr.data || []).map((p) => [p.id, p.nombre || p.usuario]));
     const fx = (d) => new Date(d).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' });
-    const filas = (data || []).map((b) => ({ b, i: CN.bitInfo(b), u: U[b.usuario] || (b.usuario && b.usuario.length > 12 ? '' : b.usuario) || ((b.nuevo && b.nuevo.usuario) || '—') }));
+    const diaLocal = (x) => { const t = new Date(x); return 'aaaa-mm-' + String(t.getDate()).padStart(2, '0'); };
+    const filas = (data || []).filter((b) => enDia(diaLocal(b.fecha))).map((b) => ({ b, i: CN.bitInfo(b), u: U[b.usuario] || (b.usuario && b.usuario.length > 12 ? '' : b.usuario) || ((b.nuevo && b.nuevo.usuario) || '—') }));
     const plano = (h) => String(h).replace(/<[^>]+>/g, '');
     const opt = (o, cur, todas) => `<option value="">${todas}</option>` + Object.entries(o).map(([k, t]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(Array.isArray(t) ? t[0] : t)}</option>`).join('');
     return `<div class="bar"><label>Dónde<select id="a_tabla">${opt(CN.bitTablas, ST.tabla, 'Todo')}</select></label><label>Qué se hizo<select id="a_accion">${opt(CN.bitAcciones, ST.accion, 'Todo')}</select></label><span class="note">${fN(filas.length)} cambios${filas.length >= 1000 ? ' (los 1.000 más recientes; acota las fechas)' : ''}.</span></div>
@@ -108,10 +110,11 @@
     const m = $('#main'); if (!ST.from) { const r = CN.monthRange(monthNow()); ST.from = r[0]; ST.to = r[1]; }
     const draw = async (recargar) => {
       if (recargar || !DATA) { m.innerHTML = '<p class="note">Cargando…</p>'; await cargar(); }
+      const dias = VZ.dias(VZ.fechas(ST.from, ST.to)); ST.dia = ST.dia.filter((d) => dias.includes(d));
       const rs = filtrar(), sups = SUPS;
       const tl = TL(); if (tl.length && !tl.some((t) => t[0] === ST.tab)) ST.tab = tl[0][0];
       let body = ''; try { body = ST.tab === 'mot' ? motivos(rs) : ST.tab === 'evo' ? await evolucion() : ST.tab === 'rei' ? reincidencia(rs) : ST.tab === 'rev' ? revisar(rs) : ST.tab === 'obs' ? observaciones(rs) : ST.tab === 'ava' ? avance(rs) : await historial(); } catch (e) { body = `<div class="card">No se pudo armar este panel: ${esc(e.message)}</div>`; }
-      m.innerHTML = `<div class="fbar"><label>Desde<input type="date" id="a_from" value="${ST.from}"></label><label>Hasta<input type="date" id="a_to" value="${ST.to}"></label>${VZ.quick()}
+      m.innerHTML = `<div class="fbar"><label>Desde<input type="date" id="a_from" value="${ST.from}"></label><label>Hasta<input type="date" id="a_to" value="${ST.to}"></label>${VZ.quick()}${VZ.mselDia(dias, ST.dia)}
         ${VZ.msel('tipo', 'Tipo', [['vis', 'Visitas'], ['tar', 'Tareas']], ST.tipo)}${VZ.msel('sup', 'Supervisor', sups, ST.sup)}</div>${tabs(tl, ST.tab)}<div id="pan">${body}</div>`;
       const B = (id, fn) => { const el = $('#' + id); if (el) el.onchange = fn; };
       VZ.rangeHandler = (a, b) => { ST.from = a; ST.to = b; draw(true).catch(fail); }; B('a_from', (e) => { ST.from = e.target.value; draw(true).catch(fail); }); B('a_to', (e) => { ST.to = e.target.value; draw(true).catch(fail); });

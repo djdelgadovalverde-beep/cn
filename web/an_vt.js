@@ -58,7 +58,7 @@
   const inA = (a, v) => !a || !a.length || a.includes(v);
   function filtrar(X) {
     const s = X.S, o = X.D;
-    return o.R.filter((r) => inA(s.reg, r.reg) && inA(s.ger, r.ger) && inA(s.sup, r.sup) && inA(s.ecm, r.ecm) && inA(s.dow, String(dow(r.d))) &&
+    return o.R.filter((r) => inA(s.reg, r.reg) && inA(s.ger, r.ger) && inA(s.sup, r.sup) && inA(s.ecm, r.ecm) && inA(s.dow, String(dow(r.d))) && inA(s.dia, r.d.slice(8)) &&
       (!s.fr.length || s.fr.includes(r.frio ? '1' : '0')) && (!s.dur.length || s.dur.some((v) => durOk(v, r))) && (!s.cat || (s.cat === 'NE' ? r.c !== 'E' : r.c === s.cat)));
   }
   const durOk = (v, r) => { const m = r.min; if (v === 'nd') return m == null; if (m == null) return false; const p = v.split('-'); return m >= +p[0] && (p[1] === '' || m < +p[1]); };
@@ -68,7 +68,7 @@
   function barra(tp, X) {
     const s = X.S, r = X.O || X.D.R, uq = (k, fn) => [...new Set(r.filter(fn).map((x) => x[k]))].sort((a, b) => String(a).localeCompare(String(b), 'es'));
     const reg = uq('reg', () => true), ger = uq('ger', (x) => inA(s.reg, x.reg)), sup = uq('sup', (x) => inA(s.reg, x.reg) && inA(s.ger, x.ger)), ecm = uq('ecm', (x) => inA(s.reg, x.reg) && inA(s.ger, x.ger) && inA(s.sup, x.sup));
-    return `<div class="fbar"><label>Desde<input type="date" id="f_from" value="${s.from}"></label><label>Hasta<input type="date" id="f_to" value="${s.to}"></label>${VZ.quick()}
+    return `<div class="fbar"><label>Desde<input type="date" id="f_from" value="${s.from}"></label><label>Hasta<input type="date" id="f_to" value="${s.to}"></label>${VZ.quick()}${VZ.mselDia(VZ.dias(X.D.R.map((x) => x.d)), s.dia)}
       ${VZ.msel('reg', 'Región', reg, s.reg)}${tp === 'vis' ? VZ.msel('ger', 'Gerencia de ventas', ger, s.ger) : ''}${VZ.msel('sup', 'Supervisor', sup, s.sup)}${VZ.msel('ecm', tp === 'vis' ? 'BDR' : 'ECM', ecm, s.ecm)}
       ${VZ.msel('dow', 'Día de la semana', WDS.map((d, i) => [String(i), d]), s.dow)}
       ${tp === 'vis' ? VZ.msel('dur', 'Duración', DURB, s.dur) : VZ.msel('fr', 'Tipo de tarea', [['1', 'Equipo de frío'], ['0', 'Resto']], s.fr)}
@@ -218,7 +218,7 @@
   /* cruce antifraude: visitas y tareas del mismo cliente y día */
   async function cmp(tp, X) {
     const [V, T] = await Promise.all([cargar('vis', X.D.d, X.D.h), cargar('tar', X.D.d, X.D.h)]);
-    const keep = (r) => inA(X.S.sup, r.sup) && inA(X.S.reg, r.reg) && inA(X.S.ecm, r.ecm), m = {};
+    const keep = (r) => inA(X.S.dia, r.d.slice(8)) && inA(X.S.sup, r.sup) && inA(X.S.reg, r.reg) && inA(X.S.ecm, r.ecm), m = {};
     V.R.filter(keep).forEach((v) => { const k = v.cli + '|' + v.d; (m[k] ||= { v: [], t: [] }).v.push(v); }); T.R.filter(keep).forEach((t) => { const k = t.cli + '|' + t.d; (m[k] ||= { v: [], t: [] }).t.push(t); });
     const ff = [], fp = []; Object.values(m).forEach((o) => {
       const ve = o.v.some((x) => x.c === 'E'), vb = o.v.some((x) => x.c === 'F' || x.c === 'M'), te = o.t.some((x) => x.c === 'E');
@@ -254,7 +254,7 @@
     const tabla = `<table id="fotoTb" style="border-collapse:collapse;font:14px Calibri,Arial,sans-serif;background:#fff"><thead><tr><th style="${th}">Supervisor</th><th style="${th}">${nom}</th>${cols.map(([t]) => `<th style="${th}">${t}</th>`).join('')}<th style="${th}">Efectividad</th></tr></thead><tbody>${filas}<tr><td colspan="2" style="${tt};text-align:left">Total general</td>${cols.map(([, k]) => `<td style="${tt}">${fN(G[k])}</td>`).join('')}<td style="${tt}">${coma(G.ef)}</td></tr></tbody></table>`;
     /* resumen: total de ECM, reparto por supervisor y ECM con efectividad menor a BAJA (sale completo aunque se oculten los del 100 %) */
     const BAJA = 20, nT = new Set(rs.map((r) => r.ecm)).size, nS = todos.length, res = bloques.map((b) => ({ sup: b.sup, n: b.E.length, ef: b.T.ef, bajos: b.E.filter((x) => x.ef < BAJA).sort((p, q) => p.ef - q.ef || String(p.e).localeCompare(String(q.e))) })), nB = new Set(res.flatMap((x) => x.bajos.map((y) => y.e))).size;
-    const pct = (v) => String(Math.round(v * 10) / 10).replace('.', ','), per = X.S.from === X.S.to ? X.S.from : `${X.S.from} → ${X.S.to}`, tit = tp === 'vis' ? 'Visitas' : 'Tareas';
+    const pct = (v) => String(Math.round(v * 10) / 10).replace('.', ','), per = (X.S.from === X.S.to ? X.S.from : `${X.S.from} → ${X.S.to}`) + VZ.diasTxt(X.S.dia), tit = tp === 'vis' ? 'Visitas' : 'Tareas';
     const textoR = [`*${tit} · ${per}*`, `Total ECM: *${fN(nT)}* · Efectividad: *${pct(G.ef)} %*`, '', '*ECM por supervisor*', ...res.map((x) => `• ${x.sup}: ${fN(x.n)} (${pct(pc(x.n, nS))} %) · efectividad ${pct(x.ef)} %`), '', nB ? `🔴 *ECM con menos de ${BAJA} % (${fN(nB)})*` : `✅ Ningún ECM con menos de ${BAJA} %`, ...res.filter((x) => x.bajos.length).map((x) => `• ${x.sup}: ${x.bajos.map((y) => `*${y.e}* (${pct(y.ef)} %)`).join(', ')}`)].join('\n');
     /* en pantalla se ve igual que en WhatsApp: *negrita* y, desde 🔴, en rojo */
     const [tA, tB] = textoR.split(/(?=🔴)/u), neg = (t) => esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>'), verR = neg(tA) + (tB ? `<span class="negc">${neg(tB)}</span>` : '');
@@ -268,20 +268,20 @@
       if (dl) dl.onclick = async () => { dl.disabled = true; try { const c = await lienzo(); CN.guardar(await new Promise((r) => c.toBlob(r, 'image/png')), nombre + '.png'); } catch (e) { toast('No se pudo generar la imagen: ' + (e.message || e)); } finally { dl.disabled = false; } };
       if (xl) xl.onclick = () => { if (!window.XLSX) { CN.lib('xlsx').then(() => xl.click()).catch(fail); return; } const A = [['Supervisor', nom, ...cols.map((c) => c[0]), 'Efectividad']]; bloques.forEach((b) => { b.E.filter((x) => !(FOTO.ocultar && x.ef >= 99.995)).forEach((x) => A.push([b.sup, x.e, ...cols.map(([, k]) => x[k]), +x.ef.toFixed(2)])); A.push(['Total ' + b.sup, '', ...cols.map(([, k]) => b.T[k]), +b.T.ef.toFixed(2)]); }); A.push(['Total general', '', ...cols.map(([, k]) => G[k]), +G.ef.toFixed(2)]); const ws = XLSX.utils.aoa_to_sheet(A), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Reporte'); XLSX.writeFile(wb, nombre + '.xlsx'); };
     }, 0);
-    return `<div class="card" data-dl="1"><div class="bar" style="margin:0 0 10px"><h3 style="flex:1">Reporte para foto · ${tp === 'vis' ? 'Visitas' : 'Tareas'} · ${esc(X.S.from)} → ${esc(X.S.to)}</h3><label class="ck" style="display:flex;flex-direction:row;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="foto_h" ${FOTO.ocultar ? 'checked' : ''}> Ocultar los que están al 100 %</label><button type="button" class="pri" id="foto_cp">📋 Copiar imagen</button><button type="button" id="foto_dl">⬇ Descargar PNG</button><button type="button" id="foto_xl">Excel</button></div><p class="note">Una fila por ${nom} agrupada por supervisor, con totales y escala de color en la efectividad. Respeta los filtros de arriba (fechas, región, supervisor…). Pulsa «Copiar imagen» y pégala directo en WhatsApp.</p><div style="overflow:auto;padding:4px;background:#fff;border-radius:8px">${tabla}</div></div>
+    return `<div class="card" data-dl="1"><div class="bar" style="margin:0 0 10px"><h3 style="flex:1">Reporte para foto · ${tp === 'vis' ? 'Visitas' : 'Tareas'} · ${esc(X.S.from)} → ${esc(X.S.to)}${VZ.diasTxt(X.S.dia)}</h3><label class="ck" style="display:flex;flex-direction:row;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="foto_h" ${FOTO.ocultar ? 'checked' : ''}> Ocultar los que están al 100 %</label><button type="button" class="pri" id="foto_cp">📋 Copiar imagen</button><button type="button" id="foto_dl">⬇ Descargar PNG</button><button type="button" id="foto_xl">Excel</button></div><p class="note">Una fila por ${nom} agrupada por supervisor, con totales y escala de color en la efectividad. Respeta los filtros de arriba (fechas, región, supervisor…). Pulsa «Copiar imagen» y pégala directo en WhatsApp.</p><div style="overflow:auto;padding:4px;background:#fff;border-radius:8px">${tabla}</div></div>
       <div class="card"><div class="bar" style="margin:0 0 10px"><h3 style="flex:1">Resumen para copiar</h3><button type="button" class="pri" id="fotoR_tx">📋 Copiar texto</button></div><p class="note">Total de ECM, cuántos tiene cada supervisor y, en rojo, los ECM con efectividad menor a ${BAJA} %. Respeta los filtros de arriba.</p><div id="fotoRs" style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;user-select:text">${verR}</div></div>`;
   }
   const FN = () => ({ dash, sbd, foto, rei, afe, dur, time, heat: heatmap, pen, pry, ins, pil: (a, b, c) => pilares(b, c), ...(CN.vtTabs || {}) });
   CN.vtFn = FN; CN.vtTabsLista = (tp) => TABS[tp];
   /* ---------- hub ---------- */
   async function hub(tp) {
-    const m = $('#main'); const X = (ST[tp] ||= { S: { from: monthRange(monthNow())[0], to: monthRange(monthNow())[1], reg: [], ger: [], sup: [], ecm: [], dow: [], dur: [], fr: [], meta: meta0(tp), adj: true, gran: 'auto', tab: 'dash', dim: 'sup', hdim: 'sup', rei: 'NE', at: ['P', 'F', 'M'], ab: '', pyL: '', pyR: '', pyM: '', idim: 'ger', idm: '', ifl: [], je: '', jr: '', jm: '', jq: '', calf: '' }, D: null });
+    const m = $('#main'); const X = (ST[tp] ||= { S: { from: monthRange(monthNow())[0], to: monthRange(monthNow())[1], reg: [], ger: [], sup: [], ecm: [], dow: [], dia: [], dur: [], fr: [], meta: meta0(tp), adj: true, gran: 'auto', tab: 'dash', dim: 'sup', hdim: 'sup', rei: 'NE', at: ['P', 'F', 'M'], ab: '', pyL: '', pyR: '', pyM: '', idim: 'ger', idm: '', ifl: [], je: '', jr: '', jm: '', jq: '', calf: '' }, D: null });
     if (S.me.rol === 'asesor') X.S.dim = X.S.dim === 'sup' ? 'ecm' : X.S.dim;
     const modulo = tp === 'vis' ? 'visitas' : 'tareas';
     if (CN.pendingTab && CN.pendingTab[0] === modulo) { X.S.tab = CN.pendingTab[1]; CN.pendingTab = null; }
     const tabsDe = () => TABS[tp].filter(([k]) => !(k === 'cmp' && S.me.rol === 'asesor') && CN.tabOk(modulo, k));
     CN.sub[modulo] = { tabs: tabsDe, cur: () => X.S.tab, set: (k) => { X.S.tab = k; draw().catch(fail); } };
-    VZ.mselHandler = (id, vals) => {
+    const alElegir = (id, vals) => {
       const s = X.S; s[id] = vals; const keep = (k, f) => { if (s[k].length) { const ok = new Set(X.O.filter(f).map((r) => r[k])); s[k] = s[k].filter((v) => ok.has(v)); } };
       keep('ger', (r) => inA(s.reg, r.reg)); keep('sup', (r) => inA(s.reg, r.reg) && inA(s.ger, r.ger)); keep('ecm', (r) => inA(s.reg, r.reg) && inA(s.ger, r.ger) && inA(s.sup, r.sup)); draw().catch(fail);
     };
@@ -289,6 +289,7 @@
       CN.vtAdj = X.S.adj;
       if (!X.D || X.D.ver !== VER || X.D.d !== X.S.from || X.D.h !== X.S.to || (X.D.sig !== sigF(X.S) && !(X.D.sig === '{}'))) { m.innerHTML = '<p class="note">Cargando datos…</p>'; const [dd, oo] = await Promise.all([cargar(tp, X.S.from, X.S.to, X.S), opciones(tp, X.S.from, X.S.to)]); X.D = dd; X.O = oo; }
       else if (!X.O) X.O = await opciones(tp, X.S.from, X.S.to);
+      if (X.S.dia.length) { const hay = new Set(X.D.R.map((r) => r.d.slice(8))); X.S.dia = X.S.dia.filter((d) => hay.has(d)); }
       const rs = filtrar(X), tabsL = tabsDe(); if (tabsL.length && !tabsL.some((t) => t[0] === X.S.tab)) X.S.tab = tabsL[0][0];
       let body = ''; const t = X.S.tab;
       try {
@@ -302,10 +303,11 @@
     };
     const enlazar = () => {
       const s = X.S, B = (id, fn) => { const el = $('#' + id); if (el) el.onchange = fn; }; X.draw = () => draw().catch(fail);
+      VZ.mselHandler = alElegir; /* en cada dibujo: «Registro y justificación» pone el suyo */
       VZ.rangeHandler = (a, b) => { s.from = a; s.to = b; draw().catch(fail); }; B('f_from', (e) => { s.from = e.target.value || s.from; draw().catch(fail); }); B('f_to', (e) => { s.to = e.target.value || s.to; draw().catch(fail); });
       B('f_meta', (e) => { s.meta = Number(e.target.value) || 0; draw().catch(fail); }); B('f_adj', (e) => { s.adj = e.target.checked; draw().catch(fail); });
       B('py_l', (e) => { s.pyL = e.target.value; draw().catch(fail); }); B('py_r', (e) => { s.pyR = e.target.value; draw().catch(fail); });
-      const c = $('#f_clr'); if (c) c.onclick = () => { Object.assign(s, { reg: [], ger: [], sup: [], ecm: [], dow: [], dur: [], fr: [] }); draw().catch(fail); };
+      const c = $('#f_clr'); if (c) c.onclick = () => { Object.assign(s, { reg: [], ger: [], sup: [], ecm: [], dow: [], dia: [], dur: [], fr: [] }); draw().catch(fail); };
       const rf = $('#f_ref'); if (rf) rf.onclick = () => { invalidar(); X.D = null; draw().catch(fail); };
       document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { s.tab = b.dataset.tab; draw().catch(fail); }));
       document.querySelectorAll('[data-dim]').forEach((b) => (b.onclick = () => { s.dim = b.dataset.dim; draw().catch(fail); }));

@@ -14,14 +14,14 @@
   const sumR = (L) => L.reduce((a, r) => ({ cn: a.cn + r.cn, tot: a.tot + r.tot }), { cn: 0, tot: 0 });
   const CACHE = {};
   async function datos(desde, hasta) {
-    const s = ST(), k = JSON.stringify([desde, hasta, s.reg, s.cad, s.sup, s.ecm]); if (CACHE[k]) return CACHE[k];
-    const { data, error } = await sb.rpc('share_pdv_sem', { p_desde: desde, p_hasta: hasta, p_region: arr(s.reg), p_cadena: arr(s.cad), p_supervisor: arr(s.sup, 1), p_ecm: arr(s.ecm, 1) }); if (error) throw error;
+    const s = ST(), k = JSON.stringify([desde, hasta, s.reg, s.cad, s.sup, s.ecm, s.dia]); if (CACHE[k]) return CACHE[k];
+    const { data, error } = await sb.rpc('share_pdv_sem', { p_desde: desde, p_hasta: hasta, p_region: arr(s.reg), p_cadena: arr(s.cad), p_supervisor: arr(s.sup, 1), p_ecm: arr(s.ecm, 1), ...C().pDias(s.dia) }); if (error) throw error;
     return (CACHE[k] = (data || []).map((r) => ({ c: r[0], w: r[1], p: r[2], tot: r[3], cn: r[4], n: r[5], cad: r[6] || '—', reg: r[7] || '—', sup: r[8] || '—', ecm: r[9] || '—' })));
   }
   const grupoCSV = [['CN', 'var(--s1)'], ['HNK', 'var(--s2)'], ['MERC', 'var(--s3)'], ['OTROS', 'var(--s4)']];
 
   async function bi() {
-    const s = ST(), isS = (s.biSv || 'SOS') === 'SOS', meta = (isS ? C().metaS() : C().metaE()) * 100, wk = iniSem(s.to), hasta = C().add(wk, 6);
+    const s = ST(), isS = (s.biSv || 'SOS') === 'SOS', meta = (isS ? C().metaS() : C().metaE()) * 100, wk = iniSem(C().fechasSel().pop() || s.to), hasta = C().add(wk, 6);
     const mIni = wk.slice(0, 7) + '-01', pm = new Date(Date.UTC(+wk.slice(0, 4), +wk.slice(5, 7) - 2, 1)).toISOString().slice(0, 10), desde = [s.from, pm].sort()[0];
     const [all, grp] = await Promise.all([datos(desde, hasta), C().agg('TOTAL', { from: C().add(wk, -49), to: hasta })]);
     const R = all.filter((r) => r.p === isS), ws = [...new Set(R.map((r) => r.w))].sort();

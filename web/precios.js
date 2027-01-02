@@ -205,11 +205,12 @@
     }).join('');
   }
   async function vistaAud() {
-    if (!PR.desde) PR.desde = PR.hasta = PR.fecha; const A = (PR.AUD && PR.AUD.k === PR.desde + PR.hasta) ? PR.AUD : (PR.AUD = { k: PR.desde + PR.hasta, ...(await rpc('precios_aud', { p_desde: PR.desde, p_hasta: PR.hasta })) });
+    if (!PR.desde) PR.desde = PR.hasta = PR.fecha; const dias = VZ.dias(VZ.fechas(PR.desde, PR.hasta)); PR.dia = (PR.dia || []).filter((d) => dias.includes(d)); const kA = [PR.desde, PR.hasta, ...PR.dia].join('|');
+    const A = (PR.AUD && PR.AUD.k === kA) ? PR.AUD : (PR.AUD = { k: kA, ...(await rpc('precios_aud', { p_desde: PR.desde, p_hasta: PR.hasta, ...(PR.dia.length ? { p_dias: PR.dia.map(Number) } : {}) })) });
     const ecmN = (e) => { const x = (S.ecmMap || []).find((y) => ecmNorm(y.ecm) === ecmNorm(e)); return x ? [x.nombre || '', x.supervisor || ''] : ['', '']; }, tt = A.total || {};
     const vac = A.vacias || [], vsub = {}; vac.forEach((v) => (vsub[v.sub] = (vsub[v.sub] || 0) + 1));
-    VZ.rangeHandler = (a, b) => { PR.desde = a; PR.hasta = b; PR.AUD = null; draw().catch(fail); };
-    return `<div class="fbar"><label>Desde<input type="date" id="pa_d" value="${PR.desde}"></label><label>Hasta<input type="date" id="pa_h" value="${PR.hasta}"></label>${VZ.quick()}<span class="note">${dmy(PR.desde)} → ${dmy(PR.hasta)}</span></div>
+    VZ.rangeHandler = (a, b) => { PR.desde = a; PR.hasta = b; PR.AUD = null; draw().catch(fail); }; VZ.mselHandler = (id, vals) => { PR[id] = vals; draw().catch(fail); };
+    return `<div class="fbar"><label>Desde<input type="date" id="pa_d" value="${PR.desde}"></label><label>Hasta<input type="date" id="pa_h" value="${PR.hasta}"></label>${VZ.quick()}${VZ.mselDia(dias, PR.dia)}<span class="note">${dmy(PR.desde)} → ${dmy(PR.hasta)}</span></div>
       <div class="kp">${VZ.kpi('Encuestas', VZ.n(tt.enc), '')}${VZ.kpi('Locales', VZ.n(tt.pdv), '')}${VZ.kpi('Precios', VZ.n(tt.precios), '')}${VZ.kpi('Precios sin foto', VZ.n((A.sin_foto || []).length), 'por recuperar', 'var(--cF)')}${VZ.kpi('Encuestas en blanco', VZ.n(vac.length), 'sin ningún precio', vac.length ? 'var(--cP)' : '')}</div>
       <div class="card"><h3>Encuestas por cadena</h3>${T([{ h: 'Cadena' }, { h: 'Encuestas', n: 1 }, { h: 'Locales', n: 1 }, { h: 'Precios', n: 1 }, { h: 'Sin foto', n: 1 }, { h: 'En blanco', n: 1 }], (A.subs || []).map((x) => ({ c: [x.sub, VZ.n(x.enc), VZ.n(x.pdv), VZ.n(x.precios), VZ.n(x.sin_foto), vsub[x.sub] || 0], s: [x.sub, x.enc, x.pdv, x.precios, x.sin_foto, vsub[x.sub] || 0] })), 'precios_auditoria')}</div>
       <div class="card"><h3>Precios por recuperar (sin foto)</h3><p class="note">Un precio se pide solo si ninguna encuesta que lo reportó trae foto; se lista la más reciente.</p>${T([{ h: 'Cadena' }, { h: 'Local' }, { h: 'SKU' }, { h: 'Precio', n: 1 }, { h: 'Día' }, { h: 'Encuestas', n: 1 }], (A.sin_foto || []).map((x) => ({ c: [x.sub, esc(x.pdv), esc(proper(x.sku_key)), money(x.precio), dmy(x.fecha), x.n], s: [x.sub, x.pdv, x.sku_key, x.precio, x.fecha, x.n] })), 'precios_sin_foto')}</div>

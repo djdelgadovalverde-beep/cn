@@ -39,7 +39,9 @@
 
   async function cargar() {
     const s = ST(), a = s.from, b = s.to, pa = C().add(a, -7), pb = C().add(a, -1), sa = C().add(a, -49);
-    const [cur, prev, serie] = await Promise.all([C().agg('pdv', { from: a, to: b }), C().agg('pdv', { from: pa, to: pb }), C().agg('TOTAL', { from: sa, to: b })]);
+    const [cur, prev, serie] = await Promise.all([C().agg('pdv', { from: a, to: b }), C().agg('pdv', { from: pa, to: pb, dia: C().corre(a, b, -7) }),
+      /* con días elegidos, cada semana de la tendencia usa los mismos días de la semana */
+      s.dia.length ? Promise.all([...Array(8)].map((_, i) => C().agg('TOTAL', { from: C().add(a, -7 * i), to: C().add(b, -7 * i), dia: C().corre(a, b, -7 * i) }))).then((x) => x.flat()) : C().agg('TOTAL', { from: sa, to: b })]), enDia = (x) => !s.dia.length || s.dia.includes(x.fecha.slice(8));
     const Cu = porPdv(cur), Pr = porPdv(prev), k = claveSem(a);
     /* serie semanal */
     const W = C().bySem(serie), ws = Object.keys(W).sort(), A = ws.map((w) => C().acum(W[w]));
@@ -47,7 +49,7 @@
     const mesK = a.slice(0, 7), { data: MT0 } = await sb.from('metas').select('*').or(`mes.in.("${pk(k)}","${mesK}"),mes.eq.,mes.like.%2B`), MT = (MT0 || []).filter((m) => CN.metaAplica(m, pk(k)));
     const metas = await Promise.all((MT || []).map(async (m) => { try { return { m, r: await CN.metaAvance(m, !m.mes || /\+$/.test(m.mes) ? pk(k) : undefined) }; } catch (e) { return { m, r: null }; } }));
     /* espacios ganados de la semana */
-    const G = CN.sinOff(await CN.fetchPar((o) => { let q = sb.from('ganancias').select('fecha,codigo,ecm,supervisor,cadena,percha,frio,seco,ruma', o).gte('fecha', a).lte('fecha', b); if (s.ecm.length) q = q.in('ecm', s.ecm.map((x) => x.toUpperCase())); if (s.sup.length) q = q.in('supervisor', s.sup.map((x) => x.toUpperCase())); return q.order('id'); }));
+    const G = CN.sinOff(await CN.fetchPar((o) => { let q = sb.from('ganancias').select('fecha,codigo,ecm,supervisor,cadena,percha,frio,seco,ruma', o).gte('fecha', a).lte('fecha', b); if (s.ecm.length) q = q.in('ecm', s.ecm.map((x) => x.toUpperCase())); if (s.sup.length) q = q.in('supervisor', s.sup.map((x) => x.toUpperCase())); return q.order('id'); })).filter(enDia);
     /* total de PDV activos del rutero con los mismos filtros: es la base de la penetración */
     let totPdv = null, actCods = null; try {
       const U = (v) => String(v || '').trim().toUpperCase(), lst = (a) => (a || []).map(U), exc = new Set(String(S.cfg.excluir_pdv || '').split(/[\s,;|]+/).filter(Boolean));
@@ -56,7 +58,7 @@
       const okR = rut.filter((r) => r.activo !== false && !exc.has(r.codigo) && !CN.ecmOff(r.ecm) && (!fr.length || fr.includes(U(r.region))) && (!fc.length || fc.includes(U(r.cadena))) && (!fs.length || fs.includes(U(r.supervisor))) && (!fe.length || fe.includes(U(r.ecm)))
         && (!mis.length || mis.includes(U(r.region))) && (S.me.rol !== 'asesor' || !S.me.ecm_code || U(r.ecm) === U(S.me.ecm_code))); totPdv = okR.length; actCods = new Set(okR.map((r) => r.codigo));
     } catch (e) { totPdv = null; actCods = null; }
-    let nV = 0; try { nV = CN.sinOff(await CN.fetchPar((o) => { let q = sb.from('visitas').select('ecm', o).eq('categoria', 'E').gte('fecha', a).lte('fecha', b); if (s.ecm.length) q = q.in('ecm', s.ecm.map((x) => x.toUpperCase())); if (s.sup.length) q = q.in('supervisor', s.sup); if (s.reg.length) q = q.in('region', s.reg); return q.order('id'); })).length; } catch (e) { /* sin visitas */ }
+    let nV = 0; try { nV = CN.sinOff(await CN.fetchPar((o) => { let q = sb.from('visitas').select('ecm,fecha', o).eq('categoria', 'E').gte('fecha', a).lte('fecha', b); if (s.ecm.length) q = q.in('ecm', s.ecm.map((x) => x.toUpperCase())); if (s.sup.length) q = q.in('supervisor', s.sup); if (s.reg.length) q = q.in('region', s.reg); return q.order('id'); })).filter(enDia).length; } catch (e) { /* sin visitas */ }
     return (DATA = { a, b, k, Cu, Pr, A, ws, metas, G, nV, totPdv, actCods });
   }
 

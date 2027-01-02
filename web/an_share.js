@@ -7,7 +7,7 @@
   const add = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return ymd(t); };
   const wl = (w) => w.slice(8) + '/' + w.slice(5, 7);
   const wr = (w) => { const e = new Date(new Date(w + 'T00:00:00Z').getTime() + 6 * 864e5).toISOString().slice(0, 10); return `mié ${wl(w)} → mar ${wl(e)}`; };
-  const ST = { from: '', to: '', reg: [], cad: [], sup: [], ecm: [], tab: 'sem', dim: 'supervisor', sem: '', q: '', dp: 0 };
+  const ST = { from: '', to: '', reg: [], cad: [], sup: [], ecm: [], dia: [], tab: 'sem', dim: 'supervisor', sem: '', q: '', dp: 0 };
   let OPTS = null; const CACHE = {};
   const metaS = () => Number(S.cfg.meta_sos || 0.8), metaE = () => Number(S.cfg.meta_soe || 0.8);
 
@@ -20,7 +20,13 @@
     return (CACHE[key] = out);
   }
   const arr = (x, up) => (x.length ? (up ? x.map((v) => String(v).toUpperCase()) : x) : null);
-  const agg = (dim, o = {}) => rpcPar({ p_desde: o.from || ST.from, p_hasta: o.to || ST.to, p_dim: dim, p_region: arr(ST.reg), p_cadena: arr(ST.cad), p_supervisor: arr(ST.sup, 1), p_ecm: arr(ST.ecm, 1) });
+  /* días del mes elegidos → parámetro del servidor (solo se envía si hay selección) */
+  const pDias = (d) => (d && d.length ? { p_dias: d.map(Number) } : {});
+  /* los mismos días corridos n días: al comparar con la semana anterior, el 10 se compara con el 3 */
+  const corre = (a, b, n) => (ST.dia.length ? VZ.dias(VZ.fechas(a, b).filter((x) => ST.dia.includes(x.slice(8))).map((x) => add(x, n))) : []);
+  const fechasSel = () => VZ.fechas(ST.from, ST.to).filter((x) => ST.dia.includes(x.slice(8)));
+  const conDias = (q) => (ST.dia.length ? q.in('fecha', fechasSel()) : q);
+  const agg = (dim, o = {}) => rpcPar({ ...pDias(o.dia || ST.dia), p_desde: o.from || ST.from, p_hasta: o.to || ST.to, p_dim: dim, p_region: arr(ST.reg), p_cadena: arr(ST.cad), p_supervisor: arr(ST.sup, 1), p_ecm: arr(ST.ecm, 1) });
   CN.invalidarShare = () => { OPTS = null; Object.keys(CACHE).forEach((k) => delete CACHE[k]); };
 
   /* acumula filas en {p:{CN..tot}, e:{CN..tot}, t:{tipo:{CN..}}} */
@@ -129,7 +135,7 @@
   /* ---------- detalle editable: usa los filtros del panel (sin barra propia) ---------- */
   async function detalle() {
     if (!(can('admin', 'gerencia', 'supervisor') && CN.puede('sos_editar'))) return '<div class="card"><p>Solo supervisión, gerencia y administración pueden corregir el detalle.</p></div>';
-    let q = sb.from('share_detalle').select('*', { count: 'exact' }).gte('fecha', ST.from).lte('fecha', ST.to).order('fecha', { ascending: false }).order('id').range(ST.dp * 50, ST.dp * 50 + 49);
+    let q = conDias(sb.from('share_detalle').select('*', { count: 'exact' }).gte('fecha', ST.from).lte('fecha', ST.to)).order('fecha', { ascending: false }).order('id').range(ST.dp * 50, ST.dp * 50 + 49);
     if (ST.sup.length) q = q.in('supervisor', ST.sup.map((x) => x.toUpperCase())); if (ST.ecm.length) q = q.in('ecm', ST.ecm.map((x) => x.toUpperCase()));
     const s = String(ST.q || '').replace(/[,()%]/g, ' ').trim(); if (s) q = q.or(`codigo.ilike.%${s}%,pdv.ilike.%${s}%`);
     const { data, error, count } = await q; if (error) throw error; const rows = data || [], tot = count ?? rows.length, np = Math.max(1, Math.ceil(tot / 50));
@@ -141,7 +147,7 @@
 
   /* ---------- exportar detalle ---------- */
   async function exportar() {
-    const rows = await CN.fetchPar((o) => sb.from('share_detalle').select('fecha,codigo,pdv,ecm,supervisor,tipo,grupo,marca,sku,caras', o).gte('fecha', ST.from).lte('fecha', ST.to).order('id'));
+    const rows = await CN.fetchPar((o) => conDias(sb.from('share_detalle').select('fecha,codigo,pdv,ecm,supervisor,tipo,grupo,marca,sku,caras', o).gte('fecha', ST.from).lte('fecha', ST.to)).order('id'));
     VZ.dl(`detalle_share_${ST.from}_${ST.to}`, ['Fecha', 'Código', 'PDV', 'ECM', 'Supervisor', 'Tipo', 'Grupo', 'Marca', 'Producto', 'Caras'], rows.map((r) => [r.fecha, r.codigo, r.pdv, r.ecm, r.supervisor, r.tipo, r.grupo, r.marca, r.sku, r.caras]));
   }
 
@@ -151,15 +157,16 @@
   async function draw() {
     const o = await opciones();
     M.innerHTML = '<p class="note">Cargando…</p>';
+    const dias = VZ.dias(VZ.fechas(ST.from, ST.to)); ST.dia = ST.dia.filter((d) => dias.includes(d));
     { const ok = TABS.filter(([k]) => CN.tabOk('sos', k)); if (ok.length && !ok.some((x) => x[0] === ST.tab)) ST.tab = ok[0][0]; }
     let body = ''; try { const t = ST.tab; body = t === 'sem' ? await CN.shareTabs.sem() : t === 'bi' ? await CN.shareTabs.bi() : t === 'cmp' ? await CN.shareTabs.cmp() : t === 'res' ? await resumen() : t === 'sos' ? await grupos('sos') : t === 'soe' ? await grupos('soe') : t === 'mar' ? await marcas('marca') : t === 'sku' ? await marcas('sku') : t === 'pdv' ? await pdv() : t === 'ale' ? await alertas() : await detalle(); }
     catch (e) { console.error(e); body = `<div class="card">No se pudo armar este panel: ${esc(e.message)}</div>`; }
-    M.innerHTML = `<div class="fbar">${ST.tab === 'sem' ? CN.shareTabs.weekNav() : `<label>Desde<input type="date" id="s_from" value="${ST.from}"></label><label>Hasta<input type="date" id="s_to" value="${ST.to}"></label>${VZ.quick()}`}${VZ.msel('reg', 'Región', o.region || [], ST.reg)}${VZ.msel('cad', 'Cadena', o.cadena || [], ST.cad)}${VZ.msel('sup', 'Supervisor', o.supervisor || [], ST.sup)}${VZ.msel('ecm', 'ECM', o.ecm || [], ST.ecm)}<button id="s_clr">Limpiar filtros</button>${can('admin', 'gerencia') ? '<button id="s_exp">Exportar detalle</button>' : ''}</div>${tabs(TABS.filter(([k]) => (k !== 'det' || (can('admin', 'gerencia', 'supervisor') && CN.puede('sos_editar'))) && CN.tabOk('sos', k)), ST.tab)}<div id="pan">${body}</div>`;
+    M.innerHTML = `<div class="fbar">${ST.tab === 'sem' ? CN.shareTabs.weekNav() : `<label>Desde<input type="date" id="s_from" value="${ST.from}"></label><label>Hasta<input type="date" id="s_to" value="${ST.to}"></label>${VZ.quick()}`}${VZ.mselDia(dias, ST.dia)}${VZ.msel('reg', 'Región', o.region || [], ST.reg)}${VZ.msel('cad', 'Cadena', o.cadena || [], ST.cad)}${VZ.msel('sup', 'Supervisor', o.supervisor || [], ST.sup)}${VZ.msel('ecm', 'ECM', o.ecm || [], ST.ecm)}<button id="s_clr">Limpiar filtros</button>${can('admin', 'gerencia') ? '<button id="s_exp">Exportar detalle</button>' : ''}</div>${tabs(TABS.filter(([k]) => (k !== 'det' || (can('admin', 'gerencia', 'supervisor') && CN.puede('sos_editar'))) && CN.tabOk('sos', k)), ST.tab)}<div id="pan">${body}</div>`;
     const B = (id, fn) => { const e = $('#' + id); if (e) e.onchange = fn; };
     VZ.rangeHandler = (a, b) => { ST.from = a; ST.to = b; draw(); }; B('s_from', (e) => { ST.dp = 0; ST.from = e.target.value; draw(); }); B('s_to', (e) => { ST.dp = 0; ST.to = e.target.value; draw(); });
     B('s_sem', (e) => { ST.sem = e.target.value; draw(); });
     const q = $('#s_q'); if (q) { let t; q.oninput = () => { ST.q = q.value; clearTimeout(t); t = setTimeout(draw, 400); }; }
-    const c = $('#s_clr'); if (c) c.onclick = () => { Object.assign(ST, { reg: [], cad: [], sup: [], ecm: [] }); draw(); };
+    const c = $('#s_clr'); if (c) c.onclick = () => { Object.assign(ST, { reg: [], cad: [], sup: [], ecm: [], dia: [] }); draw(); };
     const x = $('#s_exp'); if (x) x.onclick = () => exportar().catch(fail);
     document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { ST.tab = b.dataset.tab; draw(); }));
     document.querySelectorAll('[data-sdim]').forEach((b) => (b.onclick = () => { ST.dim = b.dataset.sdim; draw(); }));
@@ -176,5 +183,5 @@
     await draw();
   };
   CN.shareAgg = rpcPar; CN.shareAcum = acum;
-  CN.shareCtx = { ST, agg, acum, bySem, byDim, add, ymd, wl, metaS, metaE, GRP, ESP, redraw: () => draw() };
+  CN.shareCtx = { ST, agg, pDias, corre, fechasSel, acum, bySem, byDim, add, ymd, wl, metaS, metaE, GRP, ESP, redraw: () => draw() };
 })();

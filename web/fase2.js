@@ -182,17 +182,24 @@
   }
   CARGAS.ganancias = { t: 'Espacios ganados', ayuda: 'Reporte «Respuestas de encuestas» de espacios ganados (Perfil del PDV, Fecha y hora, Empleado, Caras ganadas en percha / bandeja de frío / bandeja en seco, Rumas ganadas, fotos y observación). Los registros editados a mano no se pisan.', run: cargarGanancias };
 
+  /* «Días del mes» en las pantallas que trabajan por mes: se pinta en #dm con cada carga y devuelve si una fecha entra */
+  const DIA = { mes: '', sel: [] };
+  function filtroDias(d, h, recargar) {
+    if (DIA.mes !== d) { DIA.mes = d; DIA.sel = []; }
+    $('#dm').innerHTML = VZ.mselDia(VZ.dias(VZ.fechas(d, h)), DIA.sel); VZ.mselHandler = (id, vals) => { DIA.sel = vals; recargar(); };
+    return (x) => !DIA.sel.length || DIA.sel.includes(x.fecha.slice(8));
+  }
   VIEWS.ganancias = async function () {
     const m = $('#main'), puede = CN.puede('ganancias');
-    m.innerHTML = `<div class="bar"><label>Mes<input type="month" id="mes" value="${monthNow()}"></label><label>Buscar<input id="q" placeholder="ECM, código o PDV"></label>
+    m.innerHTML = `<div class="bar"><label>Mes<input type="month" id="mes" value="${monthNow()}"></label><span id="dm"></span><label>Buscar<input id="q" placeholder="ECM, código o PDV"></label>
       <button class="pri" id="nuevo">Registrar espacio ganado</button></div><div id="res"></div><div class="card"><div class="tws" id="tb"></div><p class="note" id="info"></p></div>`;
     let pgG = 0;
     const load = async () => {
-      const [d, h] = range($('#mes').value);
-      let rows = CN.sinOff(await fetchAll(() => sb.from('ganancias').select('*').gte('fecha', d).lte('fecha', h).order('id')));
+      const [d, h] = range($('#mes').value), enDia = filtroDias(d, h, () => { pgG = 0; load().catch(fail); });
+      let rows = CN.sinOff(await fetchAll(() => sb.from('ganancias').select('*').gte('fecha', d).lte('fecha', h).order('id'))).filter(enDia);
       const q = norm($('#q').value); if (q) rows = rows.filter((r) => norm(`${r.ecm} ${r.codigo} ${r.pdv}`).includes(q));
       const A = {}; rows.forEach((r) => { const e = (A[r.ecm || '—'] ||= { sup: r.supervisor, n: 0, p: 0, f: 0, s: 0, r: 0 }); e.n++; e.p += r.percha; e.f += r.frio; e.s += r.seco; e.r += r.ruma; });
-      const VE = {}; CN.sinOff(await CN.fetchPar((o) => sb.from('visitas').select('ecm', o).eq('categoria', 'E').gte('fecha', d).lte('fecha', h).order('id'))).forEach((x) => (VE[x.ecm] = (VE[x.ecm] || 0) + 1));
+      const VE = {}; CN.sinOff(await CN.fetchPar((o) => sb.from('visitas').select('ecm,fecha', o).eq('categoria', 'E').gte('fecha', d).lte('fecha', h).order('id'))).filter(enDia).forEach((x) => (VE[x.ecm] = (VE[x.ecm] || 0) + 1));
       const T = Object.values(A).reduce((a, e) => ({ p: a.p + e.p, f: a.f + e.f, s: a.s + e.s, r: a.r + e.r }), { p: 0, f: 0, s: 0, r: 0 });
       $('#res').innerHTML = `<div class="grid" style="margin-bottom:16px"><div class="kpi"><b>${T.p}</b><span>Caras de percha</span></div><div class="kpi"><b>${T.f}</b><span>Bandeja frío</span></div><div class="kpi"><b>${T.s}</b><span>Bandeja seco</span></div><div class="kpi"><b>${T.r}</b><span>Rumas</span></div></div>
       <div class="card"><div class="tw"><table><thead><tr><th>ECM</th><th>Supervisor</th><th class="n">Visitas con ganancia</th><th class="n">Efectividad</th><th class="n">Percha</th><th class="n">Frío</th><th class="n">Seco</th><th class="n">Ruma</th></tr></thead><tbody>${Object.entries(A).sort().map(([k, e]) => `<tr><td>${esc(k)}</td><td>${esc(e.sup || '')}</td><td class="n">${e.n}</td><td class="n">${VE[k] ? Math.min(100, (e.n / VE[k]) * 100).toFixed(1) + '%' : '—'}</td><td class="n">${e.p}</td><td class="n">${e.f}</td><td class="n">${e.s}</td><td class="n">${e.r}</td></tr>`).join('') || '<tr><td colspan="8" class="note">Sin datos.</td></tr>'}</tbody></table></div><p class="note">Efectividad = visitas con ganancia ÷ visitas efectivas del ECM en el mes.</p></div>`;
@@ -279,17 +286,17 @@
   /* ======================= Pendientes y WhatsApp ======================= */
   VIEWS.pend = async function () {
     const m = $('#main');
-    m.innerHTML = `<div class="bar"><label>Mes<input type="month" id="mes" value="${monthNow()}"></label></div><div class="card"><div class="tw" id="tb"></div><p class="note">Novedades (no efectivas) que el mercaderista aún no justificó. El botón abre WhatsApp con el mensaje escrito.</p></div>`;
+    m.innerHTML = `<div class="bar"><label>Mes<input type="month" id="mes" value="${monthNow()}"></label><span id="dm"></span></div><div class="card"><div class="tw" id="tb"></div><p class="note">Novedades (no efectivas) que el mercaderista aún no justificó. El botón abre WhatsApp con el mensaje escrito.</p></div>`;
     const load = async () => {
-      const [d, h] = range($('#mes').value);
+      const [d, h] = range($('#mes').value), enDia = filtroDias(d, h, () => load().catch(fail));
       const [V, T, J] = await Promise.all([
-        fetchAll(() => sb.from('visitas').select('id,ecm,supervisor').neq('categoria', 'E').gte('fecha', d).lte('fecha', h).order('id')),
-        fetchAll(() => sb.from('tareas').select('id,ecm,supervisor').neq('categoria', 'E').gte('fecha', d).lte('fecha', h).order('id')),
+        fetchAll(() => sb.from('visitas').select('id,ecm,supervisor,fecha').neq('categoria', 'E').gte('fecha', d).lte('fecha', h).order('id')),
+        fetchAll(() => sb.from('tareas').select('id,ecm,supervisor,fecha').neq('categoria', 'E').gte('fecha', d).lte('fecha', h).order('id')),
         fetchAll(() => sb.from('justificaciones').select('tipo,registro_id').gte('fecha', d).lte('fecha', h).order('id'))]);
       const hecho = new Set(J.map((x) => x.tipo + '|' + x.registro_id)), A = {};
-      CN.sinOff(V).filter((x) => !hecho.has('vis|' + x.id)).forEach((x) => { (A[x.ecm] ||= { sup: x.supervisor, v: 0, t: 0 }).v++; });
-      CN.sinOff(T).filter((x) => !hecho.has('tar|' + x.id)).forEach((x) => { (A[x.ecm] ||= { sup: x.supervisor, v: 0, t: 0 }).t++; });
-      const mes = $('#mes').value;
+      CN.sinOff(V).filter((x) => enDia(x) && !hecho.has('vis|' + x.id)).forEach((x) => { (A[x.ecm] ||= { sup: x.supervisor, v: 0, t: 0 }).v++; });
+      CN.sinOff(T).filter((x) => enDia(x) && !hecho.has('tar|' + x.id)).forEach((x) => { (A[x.ecm] ||= { sup: x.supervisor, v: 0, t: 0 }).t++; });
+      const mes = $('#mes').value + VZ.diasTxt(DIA.sel);
       $('#tb').innerHTML = `<table><thead><tr><th>ECM</th><th>Nombre</th><th>Supervisor</th><th class="n">Visitas</th><th class="n">Tareas</th><th>Aviso</th></tr></thead><tbody>${Object.entries(A).sort((a, b) => (b[1].v + b[1].t) - (a[1].v + a[1].t)).map(([k, e]) => {
         const mp = S.ecmMap.find((x) => ecmNorm(x.ecm) === k) || {}; let tel = String(mp.telefono || '').replace(/\D/g, ''); if (tel.startsWith('0')) tel = '593' + tel.slice(1);
         const txt = encodeURIComponent(`Hola ${mp.nombre || k}, tienes ${e.v} visitas y ${e.t} tareas sin justificar de ${mes}. Ingresa a la plataforma (${location.origin}) y justifícalas, por favor.`);

@@ -105,6 +105,11 @@
       <button type="button" class="pri" data-msa="ok">Aplicar</button></div></details></div>`;
   };
   VZ.mselHandler = null;
+  /* filtro «Días del mes», igual en todas las pantallas con fechas. Vacío = todos */
+  VZ.fechas = (d, h) => { const o = []; if (!d || !h) return o; for (let t = Date.parse(d + 'T00:00:00Z'), f = Date.parse(h + 'T00:00:00Z'); t <= f && o.length < 1500; t += 864e5) o.push(new Date(t).toISOString().slice(0, 10)); return o; };
+  VZ.dias = (fechas) => [...new Set(fechas.map((x) => x.slice(8, 10)))].sort();
+  VZ.mselDia = (dias, sel) => VZ.msel('dia', 'Días del mes', dias.map((x) => [x, String(+x)]), sel);
+  VZ.diasTxt = (sel) => (sel && sel.length ? ` · día${sel.length > 1 ? 's' : ''} ${sel.slice().sort().map(Number).join(', ')}` : '');
   /* atajos de periodo: cargan menos datos. Cada vista fija VZ.rangeHandler(desde, hasta) */
   VZ.rangeHandler = null;
   VZ.quick = () => '<span class="quick" role="group" aria-label="Periodo rápido"><button type="button" data-rq="hoy">Hoy</button><button type="button" data-rq="ayer">Ayer</button><button type="button" data-rq="sem">Semana actual</button><button type="button" data-rq="sem0">Semana pasada</button><button type="button" data-rq="mes">Mes actual</button><button type="button" data-rq="mes0">Mes pasado</button></span>';

@@ -29,7 +29,7 @@
 
   async function cmp() {
     const x = CN.shareCtx, [f2, t2] = rango(x), a = x.ST.from, b = x.ST.to;
-    const [R1, R0] = await Promise.all([x.agg(C.dim, { from: a, to: b }), x.agg(C.dim, { from: f2, to: t2 })]);
+    const [R1, R0] = await Promise.all([x.agg(C.dim, { from: a, to: b }), x.agg(C.dim, { from: f2, to: t2, dia: C.vs === 'sem' ? x.corre(a, b, -7) : x.ST.dia })]);
     const A = sumar(R1), B = sumar(R0), tit = (MED.find((m) => m[0] === C.med) || [])[1], q = C.q.trim().toUpperCase();
     const keys = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter((k) => !q || (k + ' ' + ((A[k] || B[k]).nom || '')).toUpperCase().includes(q));
     let L = keys.map((k) => { const p = A[k], o = B[k]; return { k, nom: (p || o).nom, p, o, d: Object.fromEntries(GRP.map((g) => [g, dl(sh(p, g), sh(o, g))])) }; });
